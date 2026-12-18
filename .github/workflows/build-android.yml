@@ -1,0 +1,76 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # dibutuhkan untuk membuat GitHub Release berisi APK
+
+jobs:
+  build-android:
+    name: Export APK (Godot 4.3)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Siapkan export template
+        run: |
+          # Di job berbasis container, HOME berubah, jadi template dari image disalin.
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          cp -r /root/.local/share/godot/export_templates/. ~/.local/share/godot/export_templates/
+          ls ~/.local/share/godot/export_templates/
+
+      - name: Siapkan Android SDK, Java, dan debug keystore
+        run: |
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
+          JAVA_SDK="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")"
+          echo "Android SDK: $ANDROID_SDK"
+          echo "Java SDK:    $JAVA_SDK"
+
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey \
+            -keypass android -keystore "$HOME/debug.keystore" -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+
+          mkdir -v -p ~/.config/godot
+          for f in editor_settings-4.3.tres editor_settings-4.tres; do
+            cat > ~/.config/godot/$f <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_SDK"
+          export/android/android_sdk_path = "$ANDROID_SDK"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/force_system_user = false
+          export/android/shutdown_adb_on_exit = true
+          EOF
+          done
+
+      - name: Import project
+        run: godot --headless --import || true
+
+      - name: Export APK
+        run: |
+          mkdir -v -p build
+          godot --headless --verbose --export-debug "Android" build/kiln.apk
+          ls -la build
+
+      - name: Simpan sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiln-apk
+          path: build/kiln.apk
+
+      - name: Buat Release (agar APK mudah diunduh dari HP)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          prerelease: true
+          files: build/kiln.apk
