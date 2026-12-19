@@ -283,7 +283,7 @@ func objective() -> String:
 	if not has_item("camera"):
 		return "Cari jejak Laras di aula depan."
 	if not has_item("key_melati"):
-		return "Pintu depan terkunci dari luar. Periksa ruangan-ruangan di lantai bawah."
+		return "Pintu depan terkunci dari luar. Cari kunci di ruang makan, sebelah kanan aula depan."
 	if not has_item("key_kamboja"):
 		return "Kunci Melati membuka pintu berukir melati. Coba perpustakaan di lorong bawah."
 	if not has_item("key_kenanga"):

@@ -32,6 +32,10 @@ var _finale_running := false
 var _outside := true
 var _floor := ""
 var _ending_started := false
+## Before she wakes for good: brief glimpses of her, then she wakes anyway.
+var _stalk_t := 25.0
+var _asleep_t := 0.0
+const WAKE_AFTER := 210.0
 
 
 func setup(w: Node) -> void:
@@ -69,6 +73,7 @@ func _process(delta: float) -> void:
 	_update_lightning(delta)
 	_update_props(delta)
 	_update_watchers(delta)
+	_update_stalker(delta)
 	_update_floor_ambience()
 	if not _outside:
 		_event_t -= delta
@@ -287,6 +292,71 @@ func _random_event() -> void:
 			strike(randf_range(0.6, 1.0))
 
 
+## She wakes and starts hunting: after the Melati key, or after a while anyway.
+func _wake_ghost() -> void:
+	if Game.flag("ghost_active"):
+		return
+	Game.set_flag("ghost_active")
+	await get_tree().create_timer(1.2).timeout
+	Audio.play("furniture_fall", -4.0, "Far")
+	await get_tree().create_timer(1.8).timeout
+	Audio.play("ghost_laugh", -6.0, "Voice")
+	strike(0.8)
+	ghost.activate(true)
+	await get_tree().create_timer(2.5).timeout
+	Game.subtitle.emit("Raka: Ada orang lain di rumah ini...", 3.0)
+	hud.hint("Dia sudah bangun. Kalau dia mengejar, larilah dan bersembunyi di lemari atau kolong ranjang.", 6.0)
+
+
+## Until she wakes, she shows herself now and then: at the end of a hall or
+## in a doorway ahead, a few seconds, gone if you come close.
+func _update_stalker(delta: float) -> void:
+	if _outside or Game.flag("ghost_active") or not Game.has_item("camera") or not world.nav_ready:
+		return
+	_asleep_t += delta
+	if _asleep_t > WAKE_AFTER:
+		_wake_ghost()
+		return
+	if ghost.state == Ghost.S.SCRIPTED or player.is_hiding or player.controls_locked:
+		return
+	_stalk_t -= delta
+	if _stalk_t <= 0.0:
+		_stalk_t = randf_range(30.0, 50.0) if _glimpse() else 2.0
+
+
+func _glimpse() -> bool:
+	var cam := player.cam
+	var fwd := -cam.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length() < 0.2:
+		return false
+	fwd = fwd.normalized()
+	var me := player.global_position
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for i in 12:
+		var want := me + fwd.rotated(Vector3.UP, randf_range(-0.45, 0.45)) * randf_range(7.0, 13.0)
+		var p: Vector3 = ghost.nav_point(want)
+		if absf(p.y - me.y) > 0.8:
+			continue
+		var d := p.distance_to(me)
+		if d < 6.0 or d > 15.0:
+			continue
+		var head := p + Vector3(0, 1.5, 0)
+		if not cam.is_position_in_frustum(head):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, head, 1 | 2)
+		q.exclude = [player.get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			continue
+		ghost.appear_at(p, me, randf_range(1.8, 3.0), 5.0)
+		Audio.play_3d("ghost_sob" if randf() < 0.5 else "ghost_hum", head, -8.0)
+		for l in world.lights:
+			if is_instance_valid(l) and not l.culled and l.global_position.distance_to(p) < 6.0:
+				l.flicker_burst(1.5)
+		return true
+	return false
+
+
 ## A nearby unlocked door the player is not looking at swings open slowly.
 func _creepy_door(p: Vector3) -> void:
 	for dn in world.door_list():
@@ -418,15 +488,7 @@ func on_pickup(item: String, _pid: String) -> void:
 				hud.hint("Baterai cadangan dipasang otomatis saat baterai habis.", 4.0)
 		"key_melati":
 			autosave()
-			await get_tree().create_timer(1.2).timeout
-			Audio.play("furniture_fall", -4.0, "Far")
-			await get_tree().create_timer(1.8).timeout
-			Audio.play("ghost_laugh", -6.0, "Voice")
-			strike(0.8)
-			ghost.activate(true)
-			await get_tree().create_timer(2.5).timeout
-			Game.subtitle.emit("Raka: Ada orang lain di rumah ini...", 3.0)
-			hud.hint("Dia sudah bangun. Kalau dia mengejar, larilah dan bersembunyi di lemari atau kolong ranjang.", 6.0)
+			_wake_ghost()
 		"key_kamboja", "key_kenanga", "crank", "key_tungku":
 			autosave()
 		"bedong":
