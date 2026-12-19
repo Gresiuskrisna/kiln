@@ -11,10 +11,8 @@ func _ready() -> void:
 	bg.color = Color(0.02, 0.0, 0.0, 1.0)
 	add_child(bg)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.custom_minimum_size = Vector2(900, 0)
-	v.position = Vector2(-450, -230)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	UITheme.center(v)
 	v.add_theme_constant_override("separation", 22)
 	add_child(v)
 	var title := UITheme.shadow(UITheme.label("DIA MENEMUKANMU", 76, Color(0.75, 0.08, 0.06), "sc", HORIZONTAL_ALIGNMENT_CENTER), 3)

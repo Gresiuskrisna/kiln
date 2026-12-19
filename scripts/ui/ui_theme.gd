@@ -148,6 +148,21 @@ static func full_rect(c: Control) -> Control:
 	return c
 
 
+## Centres `c` in its parent at whatever size it ends up (its minimum size),
+## moved by `shift`: a zero-size rect at the centre that grows both ways.
+## (Setting `position` before a node is in the tree leaves its size at zero,
+## and growing both ways from there shifts it by half its width.)
+static func center(c: Control, shift := Vector2.ZERO) -> Control:
+	c.set_anchors_preset(Control.PRESET_CENTER)
+	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	c.grow_vertical = Control.GROW_DIRECTION_BOTH
+	c.offset_left = shift.x
+	c.offset_right = shift.x
+	c.offset_top = shift.y
+	c.offset_bottom = shift.y
+	return c
+
+
 static func dim_bg(alpha := 0.75) -> ColorRect:
 	var r := ColorRect.new()
 	r.color = Color(0, 0, 0, alpha)

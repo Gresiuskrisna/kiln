@@ -23,14 +23,10 @@ func _ready() -> void:
 	sb.texture_margin_bottom = 40
 	sb.modulate_color = Color(1.0, 0.97, 0.9) if not typed else Color(0.96, 0.96, 0.98)
 	paper.add_theme_stylebox_override("panel", sb)
-	paper.set_anchors_preset(Control.PRESET_CENTER)
-	paper.custom_minimum_size = Vector2(760, 640)
-	paper.size = Vector2(760, 640)
-	paper.position = Vector2(-380, -330)
-	paper.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	paper.grow_vertical = Control.GROW_DIRECTION_BOTH
+	paper.custom_minimum_size = Vector2(780, 566)
+	UITheme.center(paper, Vector2(0, -38))
 	paper.rotation = randf_range(-0.012, 0.012)
-	paper.pivot_offset = Vector2(380, 320)
+	paper.pivot_offset = Vector2(390, 283)
 	add_child(paper)
 	var margin := MarginContainer.new()
 	UITheme.full_rect(margin)
@@ -48,21 +44,36 @@ func _ready() -> void:
 	var sep := HSeparator.new()
 	sep.add_theme_constant_override("separation", 10)
 	v.add_child(sep)
-	var body := RichTextLabel.new()
-	body.bbcode_enabled = false
+	# A ScrollContainer, not RichTextLabel's own scrolling, so a finger can
+	# drag the text on a phone.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# ink-dark scroll bar: the menu's pale one disappears on the paper
+	var bar := scroll.get_v_scroll_bar()
+	var grab := UITheme.box(Color(0.24, 0.16, 0.1, 0.6), Color(0, 0, 0, 0), 0, 4, 0)
+	bar.add_theme_stylebox_override("scroll", UITheme.box(Color(0.2, 0.12, 0.06, 0.12), Color(0, 0, 0, 0), 0, 4, 0))
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		bar.add_theme_stylebox_override(st, grab)
+	bar.custom_minimum_size.x = 10
+	v.add_child(scroll)
+	var body := Label.new()
 	body.text = n["text"]
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.scroll_active = true
-	body.add_theme_font_override("normal_font", UITheme.font("type" if typed else "serif"))
-	body.add_theme_font_size_override("normal_font_size", 25 if typed else 29)
-	body.add_theme_color_override("default_color", ink)
-	body.add_theme_constant_override("line_separation", 4)
-	body.mouse_filter = Control.MOUSE_FILTER_PASS
-	v.add_child(body)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_font_override("font", UITheme.font("type" if typed else "serif"))
+	body.add_theme_font_size_override("font_size", 25 if typed else 29)
+	body.add_theme_color_override("font_color", ink)
+	body.add_theme_constant_override("line_spacing", 4)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll.add_child(body)
 	var close_b := UITheme.button("TUTUP", close, 28, 240)
 	close_b.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	close_b.position = Vector2(-120, -96)
 	close_b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	close_b.offset_left = 0
+	close_b.offset_right = 0
+	close_b.offset_top = -86
+	close_b.offset_bottom = -22
 	add_child(close_b)
 	close_b.grab_focus.call_deferred()
 	var found := UITheme.label("Catatan %d / %d" % [Game.notes_found(), Game.NOTES.size()], 22, UITheme.DIM, "italic")

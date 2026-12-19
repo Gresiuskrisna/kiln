@@ -11,10 +11,8 @@ func _ready() -> void:
 	UITheme.full_rect(bg)
 	add_child(bg)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.custom_minimum_size = Vector2(900, 0)
-	v.position = Vector2(-450, -90)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	UITheme.center(v)
 	v.add_theme_constant_override("separation", 18)
 	add_child(v)
 	var icon := Control.new()

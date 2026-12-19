@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtu21hgugvrxs"
-path="res://.godot/imported/ext_wall_n.png-479be17593ab8c29ed019fd9c89bba4d.ctex"
+path.s3tc="res://.godot/imported/ext_wall_n.png-479be17593ab8c29ed019fd9c89bba4d.s3tc.ctex"
+path.etc2="res://.godot/imported/ext_wall_n.png-479be17593ab8c29ed019fd9c89bba4d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/ext_wall_n.png"
-dest_files=["res://.godot/imported/ext_wall_n.png-479be17593ab8c29ed019fd9c89bba4d.ctex"]
+dest_files=["res://.godot/imported/ext_wall_n.png-479be17593ab8c29ed019fd9c89bba4d.s3tc.ctex", "res://.godot/imported/ext_wall_n.png-479be17593ab8c29ed019fd9c89bba4d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

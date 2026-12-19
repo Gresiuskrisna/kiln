@@ -15,10 +15,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(UITheme.dim_bg(0.8))
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.custom_minimum_size = Vector2(560, 0)
-	v.position = Vector2(-280, -300)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	UITheme.center(v)
 	v.add_theme_constant_override("separation", 16)
 	add_child(v)
 	var title := UITheme.shadow(UITheme.label("JEDA", 64, UITheme.INK, "sc", HORIZONTAL_ALIGNMENT_CENTER))
@@ -48,11 +46,8 @@ func _ask_menu() -> void:
 	UITheme.full_rect(_confirm)
 	_confirm.add_child(UITheme.dim_bg(0.7))
 	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.custom_minimum_size = Vector2(700, 260)
-	p.position = Vector2(-350, -130)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	UITheme.center(p)
 	_confirm.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)

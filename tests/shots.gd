@@ -56,8 +56,30 @@ func wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
 
+func close_all() -> void:
+	var n := 0
+	while not w.hud.panels.is_empty() and n < 10:
+		w.hud._close_top()
+		n += 1
+		await wait(0.3)
+
+
+## Stand `dist` metres from `target` (same floor) and look straight at it.
+func look_at_from(pl: Player, target: Vector3, from: Vector3) -> void:
+	pl.global_position = from + Vector3(0, 0.05, 0)
+	pl.velocity = Vector3.ZERO
+	await wait(0.2)
+	var d := target - pl.cam.global_position
+	pl.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+
+
 func _run() -> void:
-	# menu
+	# menu: first launch (brightness check), then the real menu
+	Settings.first_run = true
+	await goto_scene("res://scenes/menu.tscn")
+	await wait(3.0)
+	await shot("menu_first")
+	Settings.first_run = false
 	await goto_scene("res://scenes/menu.tscn")
 	await wait(4.0)
 	await shot("menu")
@@ -110,6 +132,10 @@ func _run() -> void:
 	g.model.set_pose("reach")
 	await wait(1.0)
 	await shot("ghost_close")
+	g.global_position = Vector3(-9.8, 0.0, 1.5)
+	g.model.set_pose("idle")
+	await wait(1.0)
+	await shot("ghost_mid")
 	g.deactivate()
 	# hiding in a wardrobe
 	for a in w.hide_spots:
@@ -128,34 +154,31 @@ func _run() -> void:
 	await shot("hide_kolong")
 	pl.exit_hide(true)
 	await wait(0.5)
-	# HUD with a prompt + panels
-	pl.global_position = Vector3(0.6, 0.05, 7.4)
-	pl.set_look(0.0, deg_to_rad(-40.0))
+	# HUD with a prompt + panels: stand in front of the living-room wardrobe
+	for a in w.hide_spots:
+		if a.data["kind"] == "lemari" and a.data["room"] == "living":
+			await look_at_from(pl, a.global_position + Vector3(0, 0.2, 0), a.data["exit"])
 	Game.objective_changed.emit(Game.objective())
 	await wait(1.0)
 	await shot("hud_prompt")
 	w.hud.open_pause()
 	await wait(0.8)
 	await shot("pause")
-	w.hud._close_top()
-	await wait(0.6)
-	Game.read_note("family_photo")
-	Game.read_note("laras_log")
+	await close_all()
+	Game.state["notes"].append("family_photo")
+	Game.state["notes"].append("laras_log")
 	w.hud.open_inventory()
 	await wait(0.8)
 	await shot("inventory")
-	w.hud._close_top()
-	await wait(0.6)
+	await close_all()
 	w.hud.open_note("laras_log")
 	await wait(0.8)
 	await shot("note")
-	w.hud._close_top()
-	await wait(0.6)
+	await close_all()
 	w.hud.open_settings()
 	await wait(0.8)
 	await shot("settings")
-	w.hud._close_top()
-	await wait(0.6)
+	await close_all()
 	w.hud.show_game_over()
 	await wait(1.6)
 	await shot("game_over")

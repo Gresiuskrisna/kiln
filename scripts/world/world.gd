@@ -29,6 +29,12 @@ var director: Director
 var hud: HUD
 var rain: CPUParticles3D
 var flash_light: DirectionalLight3D
+## Faint moonlight through the clouds, only while outdoors (it has no shadows,
+## so indoors it would shine through the walls).
+var moon: DirectionalLight3D
+var _flash_v := 0.0
+const SKY_IN := Color(0.01, 0.012, 0.02)
+const SKY_OUT := Color(0.028, 0.034, 0.052)
 var player_floor := "L1"
 var outside := true
 var built := false
@@ -102,7 +108,7 @@ func _ready() -> void:
 func _setup_env() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.01, 0.012, 0.02)
+	env.background_color = SKY_OUT
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.36, 0.42, 0.56)
 	env.ambient_light_energy = 0.1
@@ -124,6 +130,14 @@ func _setup_env() -> void:
 	flash_light.visible = false
 	flash_light.shadow_enabled = false
 	add_child(flash_light)
+	moon = DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.rotation_degrees = Vector3(-34, 22, 0)
+	moon.light_color = Color(0.56, 0.65, 0.92)
+	moon.light_energy = 0.3
+	moon.light_specular = 0.15
+	moon.shadow_enabled = false
+	add_child(moon)
 	Settings.changed.connect(_on_settings)
 	_on_settings()
 
@@ -137,26 +151,36 @@ func _on_settings() -> void:
 
 func _update_ambient() -> void:
 	if env:
-		env.ambient_light_energy = _base_ambient + _flash_boost + _nv_boost
+		env.ambient_light_energy = _base_ambient + _flash_boost + _nv_boost + (0.05 if outside else 0.0)
 
 
 func set_nv(on: bool) -> void:
 	_nv_boost = 0.7 if on else 0.0
-	env.fog_density = 0.018 if on else 0.04
+	env.fog_density = 0.018 if on else (0.03 if outside else 0.04)
 	hud.set_nv(on)
 	_update_ambient()
 
 
 func flash(v: float) -> void:
+	_flash_v = v
 	RenderingServer.global_shader_parameter_set("lightning", v)
 	_flash_boost = v * (0.9 if outside else 0.28)
 	flash_light.visible = outside and v > 0.01
 	flash_light.light_energy = v * 1.6
 	if outside:
-		env.background_color = Color(0.01, 0.012, 0.02).lerp(Color(0.35, 0.4, 0.55), v * 0.6)
+		env.background_color = SKY_OUT.lerp(Color(0.35, 0.4, 0.55), v * 0.6)
 	else:
-		env.background_color = Color(0.01, 0.012, 0.02)
+		env.background_color = SKY_IN
 	_update_ambient()
+
+
+## Moon, sky, haze: what changes when stepping in or out of the house.
+func _apply_outdoor() -> void:
+	moon.visible = outside
+	env.fog_light_color = Color(0.032, 0.038, 0.056) if outside else Color(0.015, 0.018, 0.026)
+	if not (player and player.nv_on):
+		env.fog_density = 0.03 if outside else 0.04
+	flash(_flash_v)
 
 
 # ---------------------------------------------------------------- props
@@ -961,6 +985,7 @@ func _cull(force: bool) -> void:
 	for i in cand.size():
 		(cand[i][1] as FlickerLight).culled = i >= 6
 	if force or was_outside != outside:
+		_apply_outdoor()
 		director.on_outside_changed(outside)
 	var kind := "outside" if outside else ("basement" if player_floor == "B" else "house")
 	if kind != _room_kind:

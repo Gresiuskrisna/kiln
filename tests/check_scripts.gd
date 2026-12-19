@@ -24,4 +24,4 @@ func _ready() -> void:
 			print("FAIL ", f)
 			bad += 1
 	print("CHECKED ", files.size(), " BAD ", bad)
-	get_tree().quit()
+	get_tree().quit(1 if bad > 0 else 0)

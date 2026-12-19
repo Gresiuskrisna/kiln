@@ -18,6 +18,7 @@ const REACH := 2.3
 const DRAIN_LIGHT := 0.38
 const DRAIN_NV := 0.75
 const WOUND_TIME := 120.0
+const BEAM_ENERGY := 4.2
 
 var world: Node
 var head: Node3D
@@ -56,6 +57,7 @@ var use_touch := false
 var moving := false
 
 var _head_h := HEAD_STAND
+var _bounce_d := 6.0
 var _step_phase := 0.0
 var _last_step := 0
 var _light_xf := Transform3D.IDENTITY
@@ -119,22 +121,25 @@ func _ready() -> void:
 	flashlight = SpotLight3D.new()
 	flashlight.name = "Flashlight"
 	flashlight.top_level = true
-	flashlight.spot_range = 19.0
-	flashlight.spot_angle = 27.0
-	flashlight.spot_angle_attenuation = 1.4
-	flashlight.spot_attenuation = 0.9
-	flashlight.light_energy = 3.2
+	flashlight.spot_range = 21.0
+	flashlight.spot_angle = 31.0
+	# Below 1 the beam fades from a hot centre instead of ending in a hard disc.
+	flashlight.spot_angle_attenuation = 0.62
+	flashlight.spot_attenuation = 0.85
+	flashlight.light_energy = BEAM_ENERGY
 	flashlight.light_color = Color(1.0, 0.94, 0.82)
 	flashlight.light_specular = 0.4
 	flashlight.shadow_bias = 0.05
 	add_child(flashlight)
+	# Light bounced off whatever the beam lands on: a faint glow placed just
+	# in front of the spot, so the room around it is not pitch black.
 	spill = OmniLight3D.new()
-	spill.name = "Spill"
-	spill.omni_range = 3.2
-	spill.light_energy = 0.12
-	spill.light_color = Color(1.0, 0.93, 0.8)
+	spill.name = "Bounce"
+	spill.top_level = true
+	spill.omni_range = 3.0
+	spill.light_energy = 0.0
+	spill.light_color = Color(1.0, 0.9, 0.76)
 	spill.light_specular = 0.0
-	spill.position = Vector3(0, 1.2, -0.6)
 	add_child(spill)
 	use_touch = DisplayServer.is_touchscreen_available()
 	apply_settings()
@@ -383,7 +388,7 @@ func _update_flashlight(delta: float) -> void:
 	_light_xf = Transform3D(Basis(q0.slerp(q1, 1.0 - exp(-13.0 * delta))), tx.origin)
 	flashlight.global_transform = _light_xf
 	var batt: float = Game.state["battery"]
-	var e := 3.2
+	var e := BEAM_ENERGY
 	if batt < 20.0:
 		e *= lerpf(0.45, 1.0, batt / 20.0)
 		_flicker_next -= delta
@@ -397,7 +402,29 @@ func _update_flashlight(delta: float) -> void:
 	flashlight.visible = on
 	flashlight.light_energy = e
 	spill.visible = on and Settings.quality >= 1
-	spill.light_energy = 0.12 * e / 3.2
+	if spill.visible:
+		_update_bounce(delta, e)
+
+
+func _update_bounce(delta: float, e: float) -> void:
+	var from := _light_xf.origin
+	var dir := -_light_xf.basis.z
+	var far := 15.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * far, 1 | 2)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var d := far
+	if hit:
+		d = from.distance_to(hit["position"])
+	var want := from + dir * (d - minf(0.55, d * 0.4))
+	if spill.global_position.distance_to(want) > 3.0:
+		spill.global_position = want
+	else:
+		spill.global_position = spill.global_position.lerp(want, 1.0 - exp(-24.0 * delta))
+	_bounce_d = lerpf(_bounce_d, d, 1.0 - exp(-12.0 * delta))
+	spill.omni_range = 2.0 + _bounce_d * 0.2
+	# Nearer walls throw back more light; far away it is only a hint.
+	spill.light_energy = 0.3 * (e / BEAM_ENERGY) * clampf(1.15 - _bounce_d / 14.0, 0.12, 1.0)
 
 
 func _update_battery(delta: float) -> void:

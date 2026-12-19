@@ -13,11 +13,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(UITheme.dim_bg(0.82))
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(900, 620)
-	panel.position = Vector2(-450, -310)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	UITheme.center(panel)
 	add_child(panel)
 	var v := VBoxContainer.new()
 	panel.add_child(v)

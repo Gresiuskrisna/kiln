@@ -75,10 +75,8 @@ func _slide(text: String, hold: float, size := 40, font := "serif", col := UIThe
 func _show_stats(true_end: bool) -> void:
 	var t := int(float(Game.state.get("time", 0.0)))
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.custom_minimum_size = Vector2(900, 0)
-	v.position = Vector2(-450, -260)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	UITheme.center(v)
 	v.add_theme_constant_override("separation", 16)
 	add_child(v)
 	v.add_child(UITheme.label("TUNGKU", 80, Color(0.72, 0.13, 0.1), "sc", HORIZONTAL_ALIGNMENT_CENTER))

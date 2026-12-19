@@ -140,15 +140,15 @@ func _build_ui() -> void:
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(shade)
-	var title := UITheme.shadow(UITheme.label("TUNGKU", 118, Color(0.72, 0.13, 0.1), "sc"), 3)
-	title.position = Vector2(80, 70)
+	var title := UITheme.shadow(UITheme.label("TUNGKU", 112, Color(0.72, 0.13, 0.1), "sc"), 3)
+	title.position = Vector2(80, 36)
 	ui.add_child(title)
 	var sub := UITheme.shadow(UITheme.label("Rumah Wiryodiningrat, 1932", 30, UITheme.DIM, "italic"))
-	sub.position = Vector2(88, 205)
+	sub.position = Vector2(88, 164)
 	ui.add_child(sub)
 	menu_box = VBoxContainer.new()
-	menu_box.position = Vector2(80, 280)
-	menu_box.add_theme_constant_override("separation", 12)
+	menu_box.position = Vector2(80, 230)
+	menu_box.add_theme_constant_override("separation", 10)
 	ui.add_child(menu_box)
 	var first: Button = null
 	if Game.has_save():
@@ -171,7 +171,8 @@ func _build_ui() -> void:
 
 
 func _menu_button(text: String, cb: Callable) -> Button:
-	var b := UITheme.button(text, cb, 30, 380)
+	var b := UITheme.button(text, cb, 28, 380)
+	b.custom_minimum_size.y = 58
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	menu_box.add_child(b)
 	return b
@@ -217,19 +218,24 @@ func _text_panel(title: String, text: String, font_size := 26) -> void:
 	c.theme = UITheme.theme()
 	c.add_child(UITheme.dim_bg(0.85))
 	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.custom_minimum_size = Vector2(1000, 620)
-	p.position = Vector2(-500, -310)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	UITheme.center(p)
 	c.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
 	v.add_child(UITheme.label(title, 44, UITheme.GOLD, "sc", HORIZONTAL_ALIGNMENT_CENTER))
+	# Scrolled by a ScrollContainer so a finger can drag it on a phone.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
 	var rt := RichTextLabel.new()
 	rt.bbcode_enabled = true
 	rt.text = text
-	rt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rt.fit_content = true
+	rt.scroll_active = false
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rt.mouse_filter = Control.MOUSE_FILTER_PASS
 	rt.add_theme_font_override("normal_font", UITheme.font("serif"))
 	rt.add_theme_font_override("italics_font", UITheme.font("italic"))
 	rt.add_theme_font_override("bold_font", UITheme.font("sc"))
@@ -237,7 +243,7 @@ func _text_panel(title: String, text: String, font_size := 26) -> void:
 	rt.add_theme_font_size_override("italics_font_size", font_size)
 	rt.add_theme_font_size_override("bold_font_size", font_size + 2)
 	rt.add_theme_color_override("default_color", UITheme.INK)
-	v.add_child(rt)
+	scroll.add_child(rt)
 	var close := func():
 		c.queue_free()
 		_overlay_closed()
@@ -298,11 +304,8 @@ func _confirm(text: String, yes: Callable) -> void:
 	c.theme = UITheme.theme()
 	c.add_child(UITheme.dim_bg(0.75))
 	var p := PanelContainer.new()
-	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.custom_minimum_size = Vector2(700, 260)
-	p.position = Vector2(-350, -130)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	UITheme.center(p)
 	c.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
@@ -333,10 +336,8 @@ func _first_run() -> void:
 	var bg := UITheme.dim_bg(1.0)
 	c.add_child(bg)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.custom_minimum_size = Vector2(900, 0)
-	v.position = Vector2(-450, -290)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	UITheme.center(v)
 	v.add_theme_constant_override("separation", 20)
 	c.add_child(v)
 	v.add_child(UITheme.label("SEBELUM MULAI", 48, UITheme.GOLD, "sc", HORIZONTAL_ALIGNMENT_CENTER))
