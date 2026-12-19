@@ -38,7 +38,8 @@ func _ready() -> void:
 	_toggle(rows, "Getar", Settings.vibration, func(x): Settings.vibration = x)
 	_section(rows, "Tampilan")
 	_slider(rows, "Kecerahan", Settings.brightness, 0.6, 1.6, func(x): Settings.brightness = x)
-	_choice(rows, "Kualitas grafis", ["Rendah", "Sedang", "Tinggi"], Settings.quality, func(i): Settings.quality = i)
+	_choice(rows, "Kualitas grafis", Settings.QUALITY_NAMES, Settings.quality, func(i): Settings.quality = i)
+	rows.add_child(_note("Tinggi & Ultra: resolusi penuh dan tepi halus (anti-alias). Resolusi menyesuaikan otomatis agar tetap lancar."))
 	_toggle(rows, "Subtitle", Settings.subtitles, func(x): Settings.subtitles = x)
 	_toggle(rows, "Tampilkan FPS", Settings.show_fps, func(x): Settings.show_fps = x)
 	var back := UITheme.button("KEMBALI", close, 30, 300)
@@ -58,6 +59,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		close()
 
+
+
+func _note(text: String) -> Label:
+	var l := UITheme.label(text, 20, UITheme.DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(780, 0)
+	return l
 
 
 func _section(parent: Control, text: String) -> void:
@@ -122,8 +130,8 @@ func _choice(parent: Control, text: String, options: Array, current: int, setter
 		b.button_group = g
 		b.text = options[i]
 		b.button_pressed = i == current
-		b.custom_minimum_size = Vector2(150, 56)
-		b.add_theme_font_size_override("font_size", 24)
+		b.custom_minimum_size = Vector2(150 if options.size() <= 3 else 118, 56)
+		b.add_theme_font_size_override("font_size", 24 if options.size() <= 3 else 22)
 		var idx: int = i
 		b.pressed.connect(func():
 			Audio.ui("ui_click")

@@ -73,6 +73,7 @@ func _add_panel(hinge_pos: Vector3, pw: float, flip: bool, sgn: float) -> void:
 
 func _panel_mesh(pw: float, ph: float, flip: bool) -> ArrayMesh:
 	var k := MeshKit.new()
+	k.bevel = 0.008
 	var sx := -1.0 if flip else 1.0
 	var cx := sx * pw * 0.5
 	if kind == "iron":

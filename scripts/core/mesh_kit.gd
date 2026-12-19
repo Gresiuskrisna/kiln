@@ -10,6 +10,10 @@ extends RefCounted
 var surfaces := {}
 var shapes := []  # Array of [Transform3D, Shape3D]
 var color := Color.WHITE
+## Edge chamfer (metres) for boxes added while it is set; 0 keeps sharp boxes.
+## The chamfer's normals blend into the faces beside it, so edges read as
+## softly rounded and catch the light instead of ending in a hard line.
+var bevel := 0.0
 
 
 func _surf(mat: String) -> Dictionary:
@@ -98,6 +102,13 @@ func rect(mat: String, plane: String, at: float, sign: float, r: Array, xf := Tr
 ## Box in local space (center/size), transformed by xf. faces bitmask:
 ## 1 +X, 2 -X, 4 +Y, 8 -Y, 16 +Z, 32 -Z.
 func box(mat: String, center: Vector3, size: Vector3, xf := Transform3D.IDENTITY, collide := false, faces := 63) -> void:
+	if bevel > 0.0:
+		var mn := minf(size.x, minf(size.y, size.z))
+		if mn >= 0.018 and size.x * size.y * size.z >= 0.00015:
+			_bevel_box(mat, center, size, xf, faces, minf(bevel, mn * 0.25))
+			if collide:
+				add_box_shape(center, size, xf)
+			return
 	var h := size * 0.5
 	var lo := center - h
 	var hi := center + h
@@ -115,6 +126,113 @@ func box(mat: String, center: Vector3, size: Vector3, xf := Transform3D.IDENTITY
 		rect(mat, "z", lo.z, -1, [lo.x, lo.y, hi.x, hi.y], xf)
 	if collide:
 		add_box_shape(center, size, xf)
+
+
+## Chamfered box: face rectangles inset by b, a strip along every edge whose
+## two faces are both present, and a triangle on every corner with all three.
+## An omitted face (e.g. the bottom on the floor) gets no chamfers, and the
+## faces beside it run to the full edge so there is no gap.
+func _bevel_box(mat: String, center: Vector3, size: Vector3, xf: Transform3D, faces: int, b: float) -> void:
+	var h := size * 0.5
+	var lo := center - h
+	var hi := center + h
+	var has := [faces & 1 != 0, faces & 2 != 0, faces & 4 != 0, faces & 8 != 0, faces & 16 != 0, faces & 32 != 0]
+	var ilo := lo + Vector3(b if has[1] else 0.0, b if has[3] else 0.0, b if has[5] else 0.0)
+	var ihi := hi - Vector3(b if has[0] else 0.0, b if has[2] else 0.0, b if has[4] else 0.0)
+	if has[0]:
+		rect(mat, "x", hi.x, 1, [ilo.z, ilo.y, ihi.z, ihi.y], xf)
+	if has[1]:
+		rect(mat, "x", lo.x, -1, [ilo.z, ilo.y, ihi.z, ihi.y], xf)
+	if has[2]:
+		rect(mat, "y", hi.y, 1, [ilo.x, ilo.z, ihi.x, ihi.z], xf)
+	if has[3]:
+		rect(mat, "y", lo.y, -1, [ilo.x, ilo.z, ihi.x, ihi.z], xf)
+	if has[4]:
+		rect(mat, "z", hi.z, 1, [ilo.x, ilo.y, ihi.x, ihi.y], xf)
+	if has[5]:
+		rect(mat, "z", lo.z, -1, [ilo.x, ilo.y, ihi.x, ihi.y], xf)
+	var nb := xf.basis.inverse().transposed()
+	var axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+	# edges
+	for a3 in 3:
+		var a1: int = (a3 + 1) % 3
+		var a2: int = (a3 + 2) % 3
+		for s1 in [1.0, -1.0]:
+			if not has[a1 * 2 + (0 if s1 > 0 else 1)]:
+				continue
+			for s2 in [1.0, -1.0]:
+				if not has[a2 * 2 + (0 if s2 > 0 else 1)]:
+					continue
+				var pa := Vector3()
+				pa[a1] = hi[a1] if s1 > 0 else lo[a1]
+				pa[a2] = ihi[a2] if s2 > 0 else ilo[a2]
+				var pb := Vector3()
+				pb[a1] = ihi[a1] if s1 > 0 else ilo[a1]
+				pb[a2] = hi[a2] if s2 > 0 else lo[a2]
+				var A0 := pa; A0[a3] = ilo[a3]
+				var A1 := pa; A1[a3] = ihi[a3]
+				var B0 := pb; B0[a3] = ilo[a3]
+				var B1 := pb; B1[a3] = ihi[a3]
+				var na: Vector3 = axes[a1] * s1
+				var nbv: Vector3 = axes[a2] * s2
+				var plane: String = ["x", "y", "z"][a1]
+				var out := na + nbv
+				var q := [A0, A1, B1, B0]
+				var qn := [na, na, nbv, nbv]
+				if (A1 - A0).cross(B1 - A0).dot(out) < 0.0:
+					q = [A0, B0, B1, A1]
+					qn = [na, nbv, nbv, na]
+				var uv := []
+				for p in q:
+					uv.append(_plane_uv(mat, plane, s1, p))
+				var w := []
+				var wn := []
+				for i in 4:
+					w.append(xf * (q[i] as Vector3))
+					wn.append((nb * (qn[i] as Vector3)).normalized())
+				tri_n(mat, w[0], w[1], w[2], uv[0], uv[1], uv[2], wn[0], wn[1], wn[2])
+				tri_n(mat, w[0], w[2], w[3], uv[0], uv[2], uv[3], wn[0], wn[2], wn[3])
+	# corners
+	for sx in [1.0, -1.0]:
+		if not has[0 if sx > 0 else 1]:
+			continue
+		for sy in [1.0, -1.0]:
+			if not has[2 if sy > 0 else 3]:
+				continue
+			for sz in [1.0, -1.0]:
+				if not has[4 if sz > 0 else 5]:
+					continue
+				var ix := ihi.x if sx > 0 else ilo.x
+				var iy := ihi.y if sy > 0 else ilo.y
+				var iz := ihi.z if sz > 0 else ilo.z
+				var px := Vector3(hi.x if sx > 0 else lo.x, iy, iz)
+				var py := Vector3(ix, hi.y if sy > 0 else lo.y, iz)
+				var pz := Vector3(ix, iy, hi.z if sz > 0 else lo.z)
+				var nx := Vector3(sx, 0, 0)
+				var ny := Vector3(0, sy, 0)
+				var nz := Vector3(0, 0, sz)
+				var c := [px, py, pz]
+				var cn := [nx, ny, nz]
+				if (py - px).cross(pz - px).dot(Vector3(sx, sy, sz)) < 0.0:
+					c = [px, pz, py]
+					cn = [nx, nz, ny]
+				var cuv := []
+				for p in c:
+					cuv.append(_plane_uv(mat, "y", sy, p))
+				tri_n(mat, xf * (c[0] as Vector3), xf * (c[1] as Vector3), xf * (c[2] as Vector3), cuv[0], cuv[1], cuv[2],
+					(nb * (cn[0] as Vector3)).normalized(), (nb * (cn[1] as Vector3)).normalized(), (nb * (cn[2] as Vector3)).normalized())
+
+
+## The UV that rect() would give point p on a plane (world-scaled tiling).
+func _plane_uv(mat: String, plane: String, sign: float, p: Vector3) -> Vector2:
+	var sz := Mats.size(mat)
+	match plane:
+		"y":
+			return Vector2(p.x / sz.x, p.z / sz.y)
+		"x":
+			return Vector2((-p.z if sign > 0 else p.z) / sz.x, -p.y / sz.y)
+		_:
+			return Vector2((p.x if sign > 0 else -p.x) / sz.x, -p.y / sz.y)
 
 
 func add_box_shape(center: Vector3, size: Vector3, xf := Transform3D.IDENTITY) -> void:

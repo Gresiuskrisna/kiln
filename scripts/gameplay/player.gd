@@ -25,6 +25,12 @@ var head: Node3D
 var cam: Camera3D
 var flashlight: SpotLight3D
 var spill: OmniLight3D
+## Wide, faint outer ring of the beam (no shadows): softens the edge of the
+## light pool the way a real reflector torch does.
+var halo: SpotLight3D
+## Dust drifting in the air, only visible where the beam passes.
+var motes: CPUParticles3D
+var _motes_mat: ShaderMaterial
 var ray: RayCast3D
 var probe: ShapeCast3D
 var col: CollisionShape3D
@@ -122,9 +128,9 @@ func _ready() -> void:
 	flashlight.name = "Flashlight"
 	flashlight.top_level = true
 	flashlight.spot_range = 21.0
-	flashlight.spot_angle = 31.0
+	flashlight.spot_angle = 33.0
 	# Below 1 the beam fades from a hot centre instead of ending in a hard disc.
-	flashlight.spot_angle_attenuation = 0.62
+	flashlight.spot_angle_attenuation = 0.5
 	flashlight.spot_attenuation = 0.85
 	flashlight.light_energy = BEAM_ENERGY
 	flashlight.light_color = Color(1.0, 0.94, 0.82)
@@ -141,6 +147,19 @@ func _ready() -> void:
 	spill.light_color = Color(1.0, 0.9, 0.76)
 	spill.light_specular = 0.0
 	add_child(spill)
+	halo = SpotLight3D.new()
+	halo.name = "Halo"
+	halo.top_level = true
+	halo.spot_range = 14.0
+	halo.spot_angle = 46.0
+	halo.spot_angle_attenuation = 1.6
+	halo.spot_attenuation = 1.1
+	halo.light_energy = 0.0
+	halo.light_color = Color(1.0, 0.9, 0.76)
+	halo.light_specular = 0.0
+	halo.shadow_enabled = false
+	add_child(halo)
+	_build_motes()
 	use_touch = DisplayServer.is_touchscreen_available()
 	apply_settings()
 	_light_xf = cam.global_transform
@@ -168,6 +187,51 @@ static func ensure_actions() -> void:
 func apply_settings() -> void:
 	flashlight.shadow_enabled = Settings.shadows_for("flashlight")
 	spill.visible = Settings.quality >= 1 and flashlight_on
+	var n: int = Settings.tier()["motes"]
+	if motes:
+		motes.emitting = n > 0
+		motes.visible = n > 0
+		if n > 0 and motes.amount != n:
+			motes.amount = n
+
+
+func _build_motes() -> void:
+	motes = CPUParticles3D.new()
+	motes.name = "Motes"
+	# World-space particles that are spawned around the camera: the dust stays
+	# put in the room while the player walks through it.
+	motes.local_coords = false
+	motes.amount = 60
+	motes.lifetime = 7.0
+	motes.preprocess = 7.0
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(2.6, 1.6, 3.2)
+	motes.position = Vector3(0, 0, -3.6)
+	motes.direction = Vector3(0, -1, 0)
+	motes.spread = 180.0
+	motes.gravity = Vector3(0, -0.012, 0)
+	motes.initial_velocity_min = 0.005
+	motes.initial_velocity_max = 0.05
+	motes.damping_min = 0.0
+	motes.damping_max = 0.02
+	motes.scale_amount_min = 0.5
+	motes.scale_amount_max = 1.4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 0))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	ramp.add_point(0.2, Color(1, 1, 1, 1))
+	ramp.add_point(0.8, Color(1, 1, 1, 1))
+	motes.color_ramp = ramp
+	var q := QuadMesh.new()
+	q.size = Vector2(0.015, 0.015)
+	_motes_mat = ShaderMaterial.new()
+	_motes_mat.shader = load("res://shaders/motes.gdshader")
+	_motes_mat.set_shader_parameter("dot_tex", Mats.tex("soft_dot"))
+	q.material = _motes_mat
+	motes.mesh = q
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.extra_cull_margin = 8.0
+	cam.add_child(motes)
 
 
 func set_look(y: float, p: float) -> void:
@@ -401,6 +465,16 @@ func _update_flashlight(delta: float) -> void:
 	var on := flashlight_on and not dead
 	flashlight.visible = on
 	flashlight.light_energy = e
+	halo.visible = on and Settings.quality >= 1
+	if halo.visible:
+		halo.global_transform = _light_xf
+		halo.light_energy = e * 0.11
+	if _motes_mat:
+		# The particles test against the beam in view space; the beam lags the
+		# camera a little, so hand them its current direction.
+		var vdir := cam.global_transform.basis.inverse() * (-_light_xf.basis.z)
+		_motes_mat.set_shader_parameter("beam_dir", vdir.normalized())
+		_motes_mat.set_shader_parameter("intensity", (e / BEAM_ENERGY) if on and not nv_on else 0.0)
 	spill.visible = on and Settings.quality >= 1
 	if spill.visible:
 		_update_bounce(delta, e)

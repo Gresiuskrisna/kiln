@@ -99,6 +99,7 @@ func _ready() -> void:
 	_apply_state()
 	_cull(true)
 	built = true
+	Settings.dynamic_active = true
 	hud.show_loading(false, 1.0)
 	director.start()
 	ready_to_play.emit()
@@ -140,6 +141,10 @@ func _setup_env() -> void:
 	add_child(moon)
 	Settings.changed.connect(_on_settings)
 	_on_settings()
+
+
+func _exit_tree() -> void:
+	Settings.dynamic_active = false
 
 
 func _on_settings() -> void:
@@ -277,12 +282,21 @@ func _spawn_dynamic(dyn_list: Array) -> void:
 		(floors[room2["f"]] as Node3D).add_child(holder)
 		_make_light(d2["light"], t2, d2, holder, lp2, room2["f"])
 	_flame_mesh = _make_flame_mesh()
+	var halo := QuadMesh.new()
+	halo.size = Vector2(0.17, 0.17)
+	halo.material = Mats.get_mat("flame_glow")
 	for f in _pending_flames:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _flame_mesh
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = f["p"]
 		(floors[f["f"]] as Node3D).add_child(mi)
+		# A soft halo around each flame: the bloom a camera would see.
+		var g := MeshInstance3D.new()
+		g.mesh = halo
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.position = Vector3(0, 0.022, 0)
+		mi.add_child(g)
 	for e in _pending_areas:
 		_make_prop_area(e)
 

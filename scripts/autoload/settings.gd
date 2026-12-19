@@ -10,7 +10,7 @@ var music_volume := 0.8
 var sfx_volume := 1.0
 var sensitivity := 1.0
 var brightness := 1.0
-var quality := 1  # 0 = Rendah, 1 = Sedang, 2 = Tinggi
+var quality := 1  # 0 = Rendah, 1 = Sedang, 2 = Tinggi, 3 = Ultra
 var vibration := true
 var invert_y := false
 var show_fps := false
@@ -61,19 +61,102 @@ func apply() -> void:
 	_set_bus("Music", music_volume)
 	for b in ["SFX", "Voice", "Ambience"]:
 		_set_bus(b, sfx_volume)
+	quality = clampi(quality, 0, QUALITY_NAMES.size() - 1)
+	var t: Dictionary = TIERS[quality]
 	var vp := get_viewport()
 	if vp:
-		match quality:
-			0:
-				vp.scaling_3d_scale = 0.6
-				vp.msaa_3d = Viewport.MSAA_DISABLED
-			1:
-				vp.scaling_3d_scale = 0.8
-				vp.msaa_3d = Viewport.MSAA_DISABLED
-			_:
-				vp.scaling_3d_scale = 1.0
-				vp.msaa_3d = Viewport.MSAA_2X
+		vp.msaa_3d = t["msaa"]
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	# Restart dynamic resolution from this tier's starting scale.
+	_scale = t["scale"]
+	_ceiling = t["max"]
+	_slow_t = 0.0
+	_fast_t = 0.0
+	_settle = 1.5
+	_apply_scale()
+	var sq: int = t["soft"]
+	RenderingServer.positional_soft_shadow_filter_set_quality(sq)
+	RenderingServer.directional_soft_shadow_filter_set_quality(sq)
 	changed.emit()
+
+
+## Per-tier rendering budget. scale/min/max: 3D resolution (dynamic between
+## min and max), msaa, sharpen (post), motes: dust in the flashlight beam,
+## soft: shadow filter quality. (The engine's glow is left off: the phone
+## renderer works in low dynamic range, so it costs time and shows little;
+## flames and bulbs carry their own glow sprites instead.)
+const QUALITY_NAMES := ["Rendah", "Sedang", "Tinggi", "Ultra"]
+const TIERS := [
+	{"scale": 0.6, "min": 0.5, "max": 0.7, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.0, "motes": 0, "soft": RenderingServer.SHADOW_QUALITY_HARD},
+	{"scale": 0.8, "min": 0.65, "max": 0.95, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.22, "motes": 50, "soft": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW},
+	{"scale": 1.0, "min": 0.8, "max": 1.0, "msaa": Viewport.MSAA_2X, "sharpen": 0.3, "motes": 90, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW},
+	{"scale": 1.0, "min": 0.9, "max": 1.0, "msaa": Viewport.MSAA_4X, "sharpen": 0.35, "motes": 140, "soft": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM},
+]
+
+
+func tier() -> Dictionary:
+	return TIERS[clampi(quality, 0, TIERS.size() - 1)]
+
+
+# ------------------------------------------------------- dynamic resolution
+## The 3D view renders between the tier's min and max scale: it creeps up
+## while frames come at the display's full rate and steps down when they
+## lag, so strong phones get a sharper picture and weak ones stay smooth.
+## The UI always renders at full resolution.
+var dynamic_active := false  # set by the game while the 3D world runs
+var _scale := 0.8
+var _ceiling := 0.95
+var _slow_t := 0.0
+var _fast_t := 0.0
+var _settle := 1.5
+var _avg_dt := 1.0 / 60.0
+
+
+func _process(delta: float) -> void:
+	if not dynamic_active or get_tree().paused:
+		return
+	_avg_dt = lerpf(_avg_dt, delta, 0.05)
+	if _settle > 0.0:
+		_settle -= delta
+		return
+	var t: Dictionary = tier()
+	var refresh := maxf(DisplayServer.screen_get_refresh_rate(), 30.0)
+	var target := minf(refresh, 60.0)
+	var fps := 1.0 / maxf(_avg_dt, 0.001)
+	if fps < target * 0.78:
+		_slow_t += delta
+		_fast_t = 0.0
+	elif fps > target * 0.95:
+		_fast_t += delta
+		_slow_t = 0.0
+	else:
+		_slow_t = maxf(_slow_t - delta, 0.0)
+		_fast_t = maxf(_fast_t - delta, 0.0)
+	if _slow_t > 1.5 and _scale > float(t["min"]) + 0.001:
+		# Remember that the step above was too much for this device.
+		_ceiling = maxf(float(t["min"]), minf(_ceiling, _scale - 0.05))
+		_scale = maxf(float(t["min"]), _scale - 0.05)
+		_after_change()
+	elif _fast_t > 4.0 and _scale < _ceiling - 0.001:
+		_scale = minf(_ceiling, _scale + 0.05)
+		_after_change()
+
+
+func _after_change() -> void:
+	_slow_t = 0.0
+	_fast_t = 0.0
+	_settle = 1.0
+	_apply_scale()
+
+
+func _apply_scale() -> void:
+	var vp := get_viewport()
+	if vp:
+		vp.scaling_3d_scale = _scale
+
+
+func render_scale() -> float:
+	return _scale
 
 
 func _set_bus(bus_name: String, linear: float) -> void:
@@ -87,7 +170,7 @@ func _set_bus(bus_name: String, linear: float) -> void:
 func shadows_for(kind: String) -> bool:
 	if kind == "flashlight":
 		return quality >= 1
-	return quality >= 2
+	return quality >= 3
 
 
 func vibrate(ms: int) -> void:

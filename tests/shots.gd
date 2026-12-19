@@ -73,7 +73,23 @@ func look_at_from(pl: Player, target: Vector3, from: Vector3) -> void:
 	pl.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 
 
+func _arg(key: String, def: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + key + "="):
+			return a.split("=")[1]
+	return def
+
+
 func _run() -> void:
+	# Optional user args (after --): --quality=0..3 --only=house --prefix=x_
+	Settings.quality = int(_arg("quality", str(Settings.quality)))
+	Settings.apply()
+	var only := _arg("only", "")
+	var prefix := _arg("prefix", "")
+	if only == "house":
+		await _house_tour(prefix)
+		get_tree().quit()
+		return
 	# menu: first launch (brightness check), then the real menu
 	Settings.first_run = true
 	await goto_scene("res://scenes/menu.tscn")
@@ -190,3 +206,47 @@ func _run() -> void:
 	await shot("ending")
 	print("SHOTS DONE ", ProjectSettings.globalize_path(dir))
 	get_tree().quit()
+
+
+## Just the walk through the house (for comparing graphics settings).
+func _house_tour(prefix: String) -> void:
+	Game.new_state()
+	Game.state["flags"]["entered"] = true
+	Game.state["items"]["camera"] = 1
+	w = await goto_scene("res://scenes/game.tscn")
+	while not (w.built and w.nav_ready):
+		await get_tree().process_frame
+	# A slow software renderer would drive dynamic resolution to its floor.
+	Settings.dynamic_active = false
+	Settings.apply()
+	await wait(1.0)
+	var pl: Player = w.player
+	w.ghost.deactivate()
+	w.director.set_process(false)
+	var spots := _arg("spots", "")
+	var gl := _arg("glow", "")
+	if gl != "":
+		var gp := gl.split(",")
+		w.env.glow_enabled = true
+		w.env.glow_hdr_threshold = float(gp[0])
+		w.env.glow_intensity = float(gp[1])
+	var t0 := Time.get_ticks_msec()
+	for s in SHOTS:
+		if spots != "" and not (s[0] in spots.split(",")):
+			continue
+		pl.global_position = s[1] + Vector3(0, 0.05, 0)
+		pl.velocity = Vector3.ZERO
+		pl.set_look(deg_to_rad(s[2]), deg_to_rad(s[3]))
+		await wait(1.2)
+		await shot(prefix + s[0])
+	print("tour ms ", Time.get_ticks_msec() - t0)
+	# --at=x;y;z;yaw;pitch;name;wait  (several separated by "|")
+	var at := _arg("at", "")
+	if at != "":
+		for spec in at.split("|"):
+			var a := spec.split(";")
+			pl.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])) + Vector3(0, 0.05, 0)
+			pl.velocity = Vector3.ZERO
+			pl.set_look(deg_to_rad(float(a[3])), deg_to_rad(float(a[4])))
+			await wait(float(a[6]) if a.size() > 6 else 1.2)
+			await shot(prefix + a[5])

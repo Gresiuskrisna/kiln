@@ -63,6 +63,30 @@ def worley(h, w, n, seed=0):
     return f1 / cell, f2 / cell, cid
 
 
+def worley_warped(h, w, n, seed=0, amp=0.0, warp_beta=2.6):
+    """Worley F1/F2 on a noise-warped domain, so cell borders wander like real
+    cracks instead of running dead straight."""
+    r = rng(seed)
+    pts = r.random((n, 2)) * [h, w]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    if amp > 0:
+        yy = yy + (fbm(h, w, warp_beta, seed + 101) - 0.5) * amp
+        xx = xx + (fbm(h, w, warp_beta, seed + 102) - 0.5) * amp
+    f1 = np.full((h, w), 1e9, np.float32)
+    f2 = np.full((h, w), 1e9, np.float32)
+    for py, px in pts:
+        dy = np.abs(yy - py) % h
+        dy = np.minimum(dy, h - dy)
+        dx = np.abs(xx - px) % w
+        dx = np.minimum(dx, w - dx)
+        d = np.sqrt(dx * dx + dy * dy)
+        closer = d < f1
+        f2 = np.where(closer, f1, np.minimum(f2, d))
+        f1 = np.where(closer, d, f1)
+    cell = math.sqrt(h * w / n)
+    return f1 / cell, f2 / cell
+
+
 def smooth(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0, 1)
     return t * t * (3 - 2 * t)
@@ -95,10 +119,15 @@ def save_rgb(arr, name):
     Image.fromarray((a * 255 + 0.5).astype(np.uint8), "RGB").save(os.path.join(TEX, name), optimize=True)
 
 
-def save_pair(albedo, height, name, strength=2.0):
+def save_pair(albedo, height, name, strength=2.0, normal_half=False):
+    """normal_half: the normal map is built at half the albedo's resolution
+    (bumps are soft anyway; saves memory on the phone)."""
     save_rgb(albedo, name + ".png")
+    if normal_half:
+        h, w = height.shape
+        height = height.reshape(h // 2, 2, w // 2, 2).mean(axis=(1, 3))
     save_rgb(normal_from_height(height, strength), name + "_n.png")
-    print("  ", name)
+    print("  ", name, albedo.shape[1], "x", albedo.shape[0])
 
 
 def stain_layer(h, w, seed, thresh=0.62, scale_beta=2.6):
@@ -110,10 +139,11 @@ def stain_layer(h, w, seed, thresh=0.62, scale_beta=2.6):
 
 
 # ---------------------------------------------------------------- materials
-def wallpaper(name, base, motif, seed, w=512, h=1024):
+def wallpaper(name, base, motif, seed, w=1024, h=2048):
     """Faded damask wallpaper (1.6 m x 3.2 m). Bottom of image = floor."""
+    k = w / 512.0
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    cell = 128.0
+    cell = 128.0 * k
     u = (xx % cell) / cell - 0.5
     v = (yy % (cell * 1.5)) / (cell * 1.5) - 0.5
     r = np.sqrt(u * u + (v * 0.85) ** 2)
@@ -126,40 +156,46 @@ def wallpaper(name, base, motif, seed, w=512, h=1024):
     u2 = ((xx + cell / 2) % cell) / cell - 0.5
     v2 = ((yy + cell * 0.75) % (cell * 1.5)) / (cell * 1.5) - 0.5
     dia = smooth(0.01, 0.0, np.abs(u2) * 1.2 + np.abs(v2) * 0.9 - 0.1)
-    stripe = smooth(0.4, 0.5, np.abs(((xx % 32) / 32.0) - 0.5) * 2) * 0.35
+    stripe = smooth(0.4, 0.5, np.abs(((xx % (32 * k)) / (32 * k)) - 0.5) * 2) * 0.35
     pattern = np.clip(med - inner * 0.6 + inner * hole * 0.6 + dia, 0, 1)
     pattern = np.maximum(pattern, stripe * 0.4)
     alb = lerp(base, motif, pattern)
-    # paper fibre + fading
+    # paper fibre + fading; printed ink is never perfectly even
     fib = fbm(h, w, 1.2, seed + 1)
     low = fbm(h, w, 3.0, seed + 2)
+    fine = fbm(h, w, 0.7, seed + 7)
     alb *= (0.86 + 0.18 * low)[..., None]
-    alb *= (0.96 + 0.06 * fib)[..., None]
+    alb *= (0.95 + 0.07 * fib + 0.04 * fine)[..., None]
+    # sun-faded vertical seams between paper strips (every 0.53 m)
+    seam_x = (xx % (w / 3.0))
+    seam = np.exp(-(np.minimum(seam_x, w / 3.0 - seam_x) ** 2) / (2 * (1.2 * k) ** 2))
+    alb = lerp(alb, alb * 0.72, seam * 0.6)
     yellow = col(0.55, 0.47, 0.30)
     alb = lerp(alb, yellow * alb.mean(-1, keepdims=True) * 1.6, 0.18 * low)
     # water stains
     inside, ring = stain_layer(h, w, seed + 3, 0.66)
     alb = lerp(alb, alb * col(0.78, 0.68, 0.52), inside * 0.6)
     alb = lerp(alb, alb * col(0.45, 0.36, 0.25), ring * 0.7)
-    # peeling patches reveal plaster
+    # peeling patches reveal old yellowed plaster, with a curled dark edge
     peel_n = fbm(h, w, 2.4, seed + 4)
-    peel = smooth(0.74, 0.745, peel_n)
-    plaster = col(0.62, 0.6, 0.55) * (0.8 + 0.3 * fib)[..., None]
+    peel = smooth(0.76, 0.765, peel_n)
+    plaster = col(0.43, 0.39, 0.31) * (0.8 + 0.3 * fib)[..., None]
     alb = lerp(alb, plaster, peel)
-    edge = np.exp(-((peel_n - 0.74) ** 2) / (2 * 0.004 ** 2))
-    alb = lerp(alb, alb * 0.55, edge * 0.8)
+    edge = np.exp(-((peel_n - 0.76) ** 2) / (2 * 0.004 ** 2))
+    alb = lerp(alb, alb * 0.45, edge * 0.85)
     # grime toward the floor (bottom 18%) and ceiling (top 4%)
     t = yy / h
     grime = smooth(0.80, 1.0, t) * (0.6 + 0.4 * low)
     alb = lerp(alb, alb * col(0.35, 0.3, 0.25), grime * 0.85)
     alb = lerp(alb, alb * 0.6, smooth(0.04, 0.0, t) * 0.7)
-    height = 0.25 * pattern + 0.1 * fib - 0.6 * peel + 0.5 * edge * (1 - peel)
-    save_pair(alb, height, name, 3.0)
+    height = 0.25 * pattern + 0.1 * fib - 0.6 * peel + 0.5 * edge * (1 - peel) - 0.3 * seam
+    save_pair(alb, height, name, 3.0, normal_half=True)
 
 
-def wood_floor(name="wood_floor", seed=10, s=512):
+def wood_floor(name="wood_floor", seed=10, s=1024):
     """Old plank floor, 2 m x 2 m, planks along U."""
     r = rng(seed)
+    k = s // 512
     rows = 8
     ph = s // rows
     alb = np.zeros((s, s, 3), np.float32)
@@ -170,23 +206,39 @@ def wood_floor(name="wood_floor", seed=10, s=512):
     xx = np.arange(s)[None, :].repeat(ph, 0)
     for row in range(rows):
         y0 = row * ph
-        cuts = sorted(r.choice(np.arange(40, s - 40), size=r.integers(1, 3), replace=False).tolist())
+        cuts = sorted(r.choice(np.arange(40 * k, s - 40 * k), size=r.integers(1, 3), replace=False).tolist())
         off = int(r.integers(0, s))
         bounds = [0] + cuts + [s]
         for i in range(len(bounds) - 1):
             a, b = bounds[i], bounds[i + 1]
-            tone = r.uniform(0.75, 1.15)
+            tone = r.uniform(0.7, 1.18)
             hue = col(0.36, 0.22, 0.12) * tone
+            hue = lerp(hue, col(0.3, 0.27, 0.22) * tone, r.uniform(0.0, 0.45))
             for x0 in range(a, b):
                 xs = (x0 + off) % s
                 alb[y0:y0 + ph, xs] = hue
-            # seam
-            xs = (a + off) % s
-            alb[y0:y0 + ph, xs] *= 0.25
-            height[y0:y0 + ph, xs] -= 0.8
-        alb[y0:y0 + 2, :] *= 0.22
-        height[y0:y0 + 2, :] -= 1.0
-    g = (0.75 + 0.45 * grain + 0.15 * grain2)
+            # butt joint, with two nail heads
+            for j in range(k):
+                xs = (a + off + j) % s
+                alb[y0:y0 + ph, xs] *= 0.25
+                height[y0:y0 + ph, xs] -= 0.8
+            for ny in (y0 + ph // 4, y0 + 3 * ph // 4):
+                nx = (a + off + 6 * k) % s
+                yy0, xx0 = np.ogrid[-2 * k:2 * k + 1, -2 * k:2 * k + 1]
+                m = (xx0 * xx0 + yy0 * yy0) <= (1.6 * k) ** 2
+                ys = np.clip(ny + yy0, 0, s - 1)
+                xs2 = (nx + xx0) % s
+                patch = alb[ys, xs2]
+                patch[m] = col(0.08, 0.07, 0.06)
+                alb[ys, xs2] = patch
+        alb[y0:y0 + 2 * k, :] *= 0.22
+        height[y0:y0 + 2 * k, :] -= 1.0
+        # grime packed along the long edges of each board
+        for j in range(2 * k, 8 * k):
+            f = 1.0 - 0.35 * (1.0 - (j - 2 * k) / (6.0 * k)) ** 2
+            alb[y0 + j, :] *= f
+            alb[(y0 + ph - 1 - (j - 2 * k)) % s, :] *= 0.5 + 0.5 * f
+    g = (0.68 + 0.6 * grain + 0.18 * grain2)
     rings = 0.5 + 0.5 * np.sin(grain * 60.0)
     alb *= g[..., None]
     alb *= (0.9 + 0.15 * rings)[..., None]
@@ -194,32 +246,60 @@ def wood_floor(name="wood_floor", seed=10, s=512):
     # scratches
     img = Image.new("L", (s, s), 0)
     d = ImageDraw.Draw(img)
-    for _ in range(60):
+    for _ in range(60 * k * k):
         x, y = r.uniform(0, s, 2)
         ang = r.normal(0, 0.25)
-        ln = r.uniform(10, 60)
+        ln = r.uniform(10, 60) * k
         d.line([(x, y), (x + math.cos(ang) * ln, y + math.sin(ang) * ln)], fill=int(r.uniform(60, 160)), width=1)
     scr = np.asarray(img, np.float32) / 255.0
     alb = lerp(alb, alb * 1.5 + 0.05, scr * 0.5)
+    # worn, paler path in the middle of the boards and dust in the gaps
+    wear = smooth(0.55, 0.8, fbm(s, s, 2.8, seed + 6))
+    alb = lerp(alb, alb * 1.25 + 0.02, wear * 0.35)
     # dust / dirt
     inside, ring = stain_layer(s, s, seed + 5, 0.68)
     alb = lerp(alb, alb * col(0.7, 0.68, 0.62) + 0.03, inside * 0.35)
-    height += 0.25 * grain + 0.1 * rings - scr * 0.3
-    save_pair(alb, height, name, 2.5)
+    alb = lerp(alb, alb * col(0.5, 0.42, 0.34), ring * 0.4)
+    fine = fbm(s, s, 0.8, seed + 7, ax=1.0, ay=0.2)
+    alb *= (0.94 + 0.1 * fine)[..., None]
+    height += 0.25 * grain + 0.1 * rings - scr * 0.3 + 0.05 * fine
+    save_pair(alb, height, name, 2.5 * k)
 
 
-def wood_dark(name="wood_dark", seed=20, s=512):
+def wood_dark(name="wood_dark", seed=20, s=1024):
+    k = s // 512
     grain = fbm(s, s, 2.0, seed, ax=0.05, ay=1.0)
     fine = fbm(s, s, 1.0, seed + 1, ax=0.2, ay=1.0)
+    pores = fbm(s, s, 0.5, seed + 4, ax=0.1, ay=1.0)
     low = fbm(s, s, 3.0, seed + 2)
     rings = 0.5 + 0.5 * np.sin(grain * 80.0 + fine * 4)
     base = col(0.23, 0.13, 0.07)
     alb = base * (0.7 + 0.5 * grain + 0.15 * rings)[..., None]
     alb *= (0.85 + 0.3 * low)[..., None]
+    alb *= (0.92 + 0.12 * pores)[..., None]
     worn = smooth(0.7, 0.85, fbm(s, s, 2.5, seed + 3))
     alb = lerp(alb, alb * 1.6, worn * 0.5)
-    height = 0.3 * grain + 0.15 * rings + 0.05 * fine
-    save_pair(alb, height, name, 2.0)
+    # dulled varnish: fine scuffs and a few dark knots
+    r = rng(seed + 9)
+    img = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(img)
+    for _ in range(40 * k * k):
+        x, y = r.uniform(0, s, 2)
+        ang = r.uniform(0, math.pi)
+        ln = r.uniform(4, 24) * k
+        d.line([(x, y), (x + math.cos(ang) * ln, y + math.sin(ang) * ln)], fill=int(r.uniform(40, 120)), width=1)
+    scr = np.asarray(img, np.float32) / 255.0
+    alb = lerp(alb, alb * 1.4 + 0.03, scr * 0.4)
+    yy, xx = np.mgrid[0:s, 0:s].astype(np.float32)
+    knots = np.zeros((s, s), np.float32)
+    for _ in range(3):
+        cx, cy = r.uniform(0, s, 2)
+        dx = np.minimum(np.abs(xx - cx), s - np.abs(xx - cx))
+        dy = np.minimum(np.abs(yy - cy), s - np.abs(yy - cy))
+        knots = np.maximum(knots, np.exp(-((dx / (9 * k)) ** 2 + (dy / (22 * k)) ** 2)))
+    alb = lerp(alb, alb * 0.7, knots * 0.35)
+    height = 0.3 * grain + 0.15 * rings + 0.05 * fine + 0.03 * pores - 0.1 * scr - 0.2 * knots
+    save_pair(alb, height, name, 2.0 * k)
 
 
 def plank_rough(name="wood_rough", seed=30, s=512):
@@ -247,24 +327,50 @@ def plank_rough(name="wood_rough", seed=30, s=512):
     save_pair(alb, height, name, 2.5)
 
 
-def plaster(name="plaster", seed=40, s=512, base=(0.62, 0.6, 0.56)):
-    low = fbm(s, s, 3.0, seed)
-    mid = fbm(s, s, 2.0, seed + 1)
-    fine = fbm(s, s, 1.0, seed + 2)
-    alb = col(*base) * (0.82 + 0.2 * low + 0.08 * fine)[..., None]
-    # cracks from Worley cell borders, thinned by noise
-    f1, f2, _ = worley(s, s, 14, seed + 3)
-    edge = f2 - f1
-    crack_mask = smooth(0.55, 0.65, fbm(s, s, 2.0, seed + 4))
-    crack = smooth(0.035, 0.0, edge) * crack_mask
-    alb = lerp(alb, alb * 0.3, crack * 0.9)
-    inside, ring = stain_layer(s, s, seed + 5, 0.64)
-    alb = lerp(alb, alb * col(0.72, 0.62, 0.45), inside * 0.6)
-    alb = lerp(alb, alb * col(0.42, 0.33, 0.22), ring * 0.8)
-    mold = smooth(0.7, 0.8, fbm(s, s, 1.8, seed + 6)) * smooth(0.5, 0.7, low)
-    alb = lerp(alb, col(0.12, 0.14, 0.1), mold * 0.6)
-    height = 0.2 * mid + 0.1 * fine - crack * 0.8
-    save_pair(alb, height, name, 2.5)
+def plaster(name="plaster", seed=40, s=1024, base=(0.66, 0.63, 0.57)):
+    """Old lime plaster (ceilings, some walls), 2.5 m tile: soft mottling,
+    trowel marks, wandering hairline cracks, pale water stains with brown
+    tide lines, freckled mildew and a few flakes of lost paint."""
+    k = s // 512
+    low = fbm(s, s, 3.2, seed)
+    mid = fbm(s, s, 2.2, seed + 1)
+    fine = fbm(s, s, 1.2, seed + 2)
+    micro = fbm(s, s, 0.6, seed + 9)
+    alb = col(*base) * (0.82 + 0.2 * low + 0.06 * mid + 0.05 * fine + 0.03 * micro)[..., None]
+    # soot/dust haze, darker in patches
+    haze = fbm(s, s, 3.6, seed + 13)
+    alb = lerp(alb, alb * col(0.78, 0.76, 0.72), smooth(0.45, 0.85, haze) * 0.5)
+    trowel = fbm(s, s, 2.0, seed + 7, ax=1.0, ay=0.3)
+    # hairline cracks on a warped domain, broken up by a mask
+    f1, f2 = worley_warped(s, s, 16, seed + 3, amp=70.0 * k)
+    crack = smooth(0.016, 0.0, f2 - f1) * smooth(0.42, 0.56, fbm(s, s, 2.2, seed + 4))
+    g1, g2 = worley_warped(s, s, 48, seed + 8, amp=30.0 * k, warp_beta=2.2)
+    crack2 = smooth(0.02, 0.0, g2 - g1) * smooth(0.66, 0.74, fbm(s, s, 2.0, seed + 10)) * 0.5
+    cr = np.clip(crack + crack2, 0, 1)
+    alb = lerp(alb, alb * 0.42, cr * 0.85)
+    # water stains: smooth blobs, faint inside, several brown tide lines
+    n = fbm(s, s, 4.2, seed + 5)
+    n = n + (fine - 0.5) * 0.02
+    th = 0.73
+    inside = smooth(th - 0.01, th + 0.08, n)
+    tide = np.zeros_like(n)
+    for i, (o, wdt, a) in enumerate([(0.0, 0.004, 1.0), (0.035, 0.003, 0.5), (0.07, 0.003, 0.35)]):
+        tide = np.maximum(tide, np.exp(-((n - th - o) ** 2) / (2 * wdt ** 2)) * a)
+    alb = lerp(alb, alb * col(0.9, 0.82, 0.66), inside * 0.45)
+    alb = lerp(alb, alb * col(0.6, 0.47, 0.32), tide * 0.55)
+    # mildew: freckles gathered in a couple of damp zones
+    zone = smooth(0.62, 0.85, fbm(s, s, 3.0, seed + 6))
+    speck = smooth(0.62, 0.8, fbm(s, s, 0.6, seed + 11))
+    alb = lerp(alb, col(0.2, 0.21, 0.16), zone * speck * 0.55)
+    alb = lerp(alb, alb * col(0.86, 0.88, 0.8), zone * 0.25)
+    # lost paint: grey render under a lifted, lighter edge
+    pn = fbm(s, s, 2.6, seed + 12)
+    peel = smooth(0.81, 0.815, pn)
+    pedge = np.exp(-((pn - 0.81) ** 2) / (2 * 0.003 ** 2))
+    alb = lerp(alb, col(0.47, 0.46, 0.43) * (0.85 + 0.3 * fine)[..., None], peel)
+    alb = lerp(alb, alb * 1.1 + 0.03, pedge * 0.6)
+    height = 0.22 * trowel + 0.12 * mid + 0.08 * fine + 0.04 * micro - cr * 0.9 - peel * 0.5 + pedge * 0.4
+    save_pair(alb, height, name, 2.6 * k)
 
 
 def tile_check(name="tile_check", seed=50, s=512):
@@ -769,4 +875,19 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if len(sys.argv) > 1:
+        # e.g.  python3 tools/gen_textures.py plaster wood_floor
+        print("textures ->", TEX)
+        jobs = {
+            "wallpaper_green": lambda: wallpaper("wallpaper_green", col(0.36, 0.42, 0.36), col(0.25, 0.31, 0.27), 1),
+            "wallpaper_red": lambda: wallpaper("wallpaper_red", col(0.40, 0.17, 0.15), col(0.28, 0.1, 0.09), 2),
+            "wallpaper_cream": lambda: wallpaper("wallpaper_cream", col(0.58, 0.52, 0.40), col(0.47, 0.41, 0.31), 3),
+        }
+        for a in sys.argv[1:]:
+            if a in jobs:
+                jobs[a]()
+            else:
+                globals()[a]()
+    else:
+        main()

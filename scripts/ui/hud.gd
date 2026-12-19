@@ -39,6 +39,8 @@ var _save_t := 0.0
 var _game_over := false
 var _prompt_t := 0.0
 var _batt_shown := 0.0
+var _sharpen_scale := -1.0
+var _glitch := 0.0
 
 
 func _init() -> void:
@@ -95,7 +97,9 @@ func bind(w: Node) -> void:
 
 func _apply_settings() -> void:
 	post.set_shader_parameter("brightness", Settings.brightness)
-	post.set_shader_parameter("grain", [0.03, 0.045, 0.05][Settings.quality])
+	post.set_shader_parameter("grain", [0.03, 0.045, 0.05, 0.05][clampi(Settings.quality, 0, 3)])
+	post.set_shader_parameter("sharpen", Settings.tier()["sharpen"])
+	_sharpen_scale = -1.0
 	if fps_lbl:
 		fps_lbl.visible = Settings.show_fps
 
@@ -407,6 +411,12 @@ func _notification(what: int) -> void:
 			open_pause()
 
 
+## Screen tear for a scare; seconds of glitch (fades over the last 0.4 s).
+func glitch(seconds: float) -> void:
+	_glitch = maxf(_glitch, seconds)
+	post.set_shader_parameter("glitch", clampf(_glitch * 2.5, 0.0, 1.0))
+
+
 # ---------------------------------------------------------------- per frame
 func _process(delta: float) -> void:
 	# post-processing
@@ -419,6 +429,14 @@ func _process(delta: float) -> void:
 	post.set_shader_parameter("damage", clampf(maxf(_damage, wound), 0.0, 1.0))
 	post.set_shader_parameter("nv", _nv)
 	post.set_shader_parameter("vignette", 0.55 + _fear * 0.15)
+	# Sharpen at the size of a 3D pixel, which grows as the view renders smaller.
+	var rs: float = Settings.render_scale()
+	if absf(rs - _sharpen_scale) > 0.001:
+		_sharpen_scale = rs
+		post.set_shader_parameter("sharpen_px", clampf(1.0 / maxf(rs, 0.3), 1.0, 1.8))
+	if _glitch > 0.0:
+		_glitch = maxf(0.0, _glitch - delta)
+		post.set_shader_parameter("glitch", clampf(_glitch * 2.5, 0.0, 1.0))
 	nv_overlay.visible = _nv > 0.5
 	if nv_overlay.visible:
 		nv_overlay.queue_redraw()

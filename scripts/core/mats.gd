@@ -8,7 +8,7 @@ const SIZES := {
 	"wallpaper_green": Vector2(1.6, 3.2), "wallpaper_red": Vector2(1.6, 3.2), "wallpaper_cream": Vector2(1.6, 3.2),
 	"wood_floor": Vector2(2.0, 2.0), "wood_dark": Vector2(1.2, 1.2), "wood_rough": Vector2(2.0, 2.0),
 	"wood_trim": Vector2(1.0, 1.0),
-	"plaster": Vector2(2.0, 2.0), "plaster_dark": Vector2(2.0, 2.0), "tile_check": Vector2(2.0, 2.0),
+	"plaster": Vector2(2.5, 2.5), "plaster_dark": Vector2(2.5, 2.5), "tile_check": Vector2(2.0, 2.0),
 	"tile_white": Vector2(1.2, 1.2), "stone": Vector2(2.5, 2.5), "brick": Vector2(1.0, 1.0),
 	"brick_soot": Vector2(1.0, 1.0), "concrete": Vector2(2.5, 2.5), "roof_tile": Vector2(2.4, 2.4),
 	"ext_wall": Vector2(3.0, 3.0), "ground": Vector2(4.0, 4.0), "fabric": Vector2(1.0, 1.0),
@@ -155,6 +155,11 @@ static func _make(name: String) -> Material:
 			mg.albedo_texture = tex("soft_dot")
 			mg.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			return mg
+		"flame_glow":
+			var mfg := _unshaded(Color(1.0, 0.62, 0.3, 0.55), true)
+			mfg.albedo_texture = tex("soft_dot")
+			mfg.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			return mfg
 		"glint":
 			var mgl := _unshaded(Color(1.0, 0.95, 0.8, 0.8), true)
 			mgl.albedo_texture = tex("soft_dot")

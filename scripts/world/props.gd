@@ -55,7 +55,24 @@ static func local_xf(x: float, y: float, z: float, deg := 0.0) -> Transform3D:
 static func _legs(k: MeshKit, mat: String, w: float, d: float, h: float, inset: float, r: float, xf: Transform3D) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			k.box(mat, Vector3(sx * (w * 0.5 - inset), h * 0.5, sz * (d * 0.5 - inset)), Vector3(r, h, r), xf, false, 63 & ~8)
+			var p := Vector3(sx * (w * 0.5 - inset), 0.0, sz * (d * 0.5 - inset))
+			if h >= 0.3 and r >= 0.035:
+				_turned_leg(k, mat, p, h, r, xf)
+			else:
+				k.box(mat, p + Vector3(0, h * 0.5, 0), Vector3(r, h, r), xf, false, 63 & ~8)
+
+
+## Lathe-turned furniture leg: square block at the top where the apron
+## joins, then a bead, a slim taper, a bulb and a small foot.
+static func _turned_leg(k: MeshKit, mat: String, p: Vector3, h: float, r: float, xf: Transform3D) -> void:
+	var blk := minf(h * 0.22, 0.16)
+	k.box(mat, p + Vector3(0, h - blk * 0.5, 0), Vector3(r, blk, r), xf, false, 63 & ~4 & ~8)
+	var hr := r * 0.5
+	var t := h - blk
+	k.lathe(mat, [Vector2(hr * 0.78, 0.0), Vector2(hr * 0.95, t * 0.03), Vector2(hr * 0.7, t * 0.08),
+		Vector2(hr * 0.62, t * 0.3), Vector2(hr * 0.95, t * 0.5), Vector2(hr * 0.66, t * 0.66),
+		Vector2(hr * 0.56, t * 0.86), Vector2(hr * 0.9, t * 0.93), Vector2(hr * 0.9, t)], 8,
+		xf * Transform3D(Basis(), p), true, false)
 
 
 static func _table(k: MeshKit, mat: String, w: float, d: float, h: float, xf: Transform3D, collide := true) -> void:
@@ -85,8 +102,19 @@ static func _flowers(k: MeshKit, xf: Transform3D, c: Vector3, r: float, n: int, 
 	k.color = Color.WHITE
 
 
+## Rounded edges for furniture (see MeshKit.bevel).
+const BEVEL := 0.012
+
+
 ## Static prop into the room kit.
 static func build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: Dictionary) -> void:
+	var keep := k.bevel
+	k.bevel = BEVEL
+	_build(k, t, xf, d, ctx)
+	k.bevel = keep
+
+
+static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: Dictionary) -> void:
 	var rng: RandomNumberGenerator = ctx["rng"]
 	var ch: float = ctx.get("ceil_h", 3.2)
 	match t:
@@ -237,16 +265,47 @@ static func build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: Di
 		"sofa", "armchair":
 			var w2: float = d.get("w", 2.0 if t == "sofa" else 0.9)
 			var col2: Color = d.get("color", Color(0.4, 0.12, 0.1))
+			var dp := 0.86
+			# turned bun feet
 			k.color = DARK_WOOD
-			_legs(k, "wood_dark", w2, 0.8, 0.14, 0.06, 0.06, xf)
-			k.color = col2
-			k.box("fabric", Vector3(0, 0.29, 0.03), Vector3(w2, 0.3, 0.8), xf)
-			k.color = col2.lightened(0.08)
-			k.box("fabric", Vector3(0, 0.49, 0.07), Vector3(w2 - 0.32, 0.12, 0.66), xf)
-			k.color = col2
-			k.box("fabric", Vector3(0, 0.75, -0.34), Vector3(w2, 0.62, 0.18), xf)
 			for sx in [-1.0, 1.0]:
-				k.box("fabric", Vector3(sx * (w2 * 0.5 - 0.08), 0.6, 0.03), Vector3(0.16, 0.32, 0.82), xf)
+				for sz in [-1.0, 1.0]:
+					k.lathe("wood_dark", [Vector2(0.022, 0.0), Vector2(0.034, 0.025), Vector2(0.04, 0.07), Vector2(0.03, 0.12), Vector2(0.034, 0.14)], 8,
+						xf * Transform3D(Basis(), Vector3(sx * (w2 * 0.5 - 0.1), 0.0, sz * (dp * 0.5 - 0.1) + 0.02)), true, true)
+			# upholstered base with a darker welt along the top
+			k.bevel = 0.03
+			k.color = col2
+			k.box("fabric", Vector3(0, 0.27, 0.02), Vector3(w2, 0.26, dp - 0.06), xf)
+			k.bevel = 0.0
+			k.color = col2.darkened(0.35)
+			k.box("fabric", Vector3(0, 0.395, dp * 0.5 - 0.005), Vector3(w2 - 0.06, 0.016, 0.016), xf)
+			# loose seat cushions
+			var n_c := 3 if t == "sofa" else 1
+			var inner := w2 - 0.38
+			var cw := inner / n_c
+			k.bevel = 0.05
+			for i in n_c:
+				k.color = col2.lightened(0.05 + 0.03 * float(i % 2))
+				k.box("fabric", Vector3(-inner * 0.5 + cw * (i + 0.5), 0.47, 0.08), Vector3(cw - 0.014, 0.15, dp - 0.26), xf)
+			# raked back with its own cushions
+			var bxf := xf * Transform3D(Basis(Vector3.RIGHT, -0.14), Vector3(0, 0.36, -dp * 0.5 + 0.13))
+			k.bevel = 0.045
+			k.color = col2
+			k.box("fabric", Vector3(0, 0.3, -0.02), Vector3(w2, 0.62, 0.2), bxf)
+			k.bevel = 0.06
+			for i in n_c:
+				k.color = col2.lightened(0.02 + 0.03 * float((i + 1) % 2))
+				k.box("fabric", Vector3(-inner * 0.5 + cw * (i + 0.5), 0.3, 0.12), Vector3(cw - 0.02, 0.44, 0.15), bxf)
+			# rolled arms
+			k.bevel = 0.03
+			for sx in [-1.0, 1.0]:
+				var ax: float = sx * (w2 * 0.5 - 0.1)
+				k.color = col2
+				k.box("fabric", Vector3(ax, 0.5, 0.02), Vector3(0.2, 0.34, dp - 0.08), xf)
+				k.cylinder("fabric", Vector3.ZERO, 0.115, dp - 0.06, 14, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(ax, 0.66, -(dp - 0.06) * 0.5 + 0.02)), true)
+				k.color = col2.darkened(0.3)
+				k.disc("fabric", Vector3(ax, 0.66, (dp - 0.06) * 0.5 + 0.023), 0.06, Vector3.BACK, 10, xf)
+			k.bevel = BEVEL
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, 0.4, -0.02), Vector3(w2, 0.8, 0.86), xf)
 		"coffee_table":
@@ -317,7 +376,9 @@ static func build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: Di
 			k.box("wood_dark", Vector3(0, 0.92, -0.2), Vector3(0.42, 0.12, 0.03), xf)
 			k.box("wood_dark", Vector3(0, 0.66, -0.2), Vector3(0.06, 0.32, 0.02), xf)
 			k.color = Color(0.4, 0.13, 0.1)
-			k.box("fabric", Vector3(0, 0.49, 0.01), Vector3(0.4, 0.03, 0.4), xf, false, 63 & ~8)
+			k.bevel = 0.02
+			k.box("fabric", Vector3(0, 0.5, 0.01), Vector3(0.41, 0.05, 0.41), xf, false, 63 & ~8)
+			k.bevel = BEVEL
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, 0.3, 0), Vector3(0.46, 0.6, 0.46), xf)
 		"sideboard":
@@ -994,6 +1055,7 @@ static func make_node(t: String, d: Dictionary, ctx: Dictionary) -> Node3D:
 	var n := Node3D.new()
 	n.name = t
 	var k := MeshKit.new()
+	k.bevel = BEVEL
 	var ch: float = ctx.get("ceil_h", 3.2)
 	var rng: RandomNumberGenerator = ctx["rng"]
 	match t:
