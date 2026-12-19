@@ -1,0 +1,1023 @@
+extends Node3D
+## Game scene root. Builds the Wiryodiningrat house from data, spawns doors,
+## items, lights, player, ghost and director, bakes navigation and culls
+## floors/lights around the player every few frames.
+
+signal ready_to_play
+
+const HIDE_EXIT := {"wardrobe": 0.9, "iron_bed": 1.6, "bed": 1.6, "canopy_bed": 1.7}
+const SAFE_BLOCKERS := ["music", "library_music", "music_servant", "guest"]
+
+var env: Environment
+var floors := {}
+var doors := {}
+var lights: Array[FlickerLight] = []
+var light_floor := {}
+var light_by_name := {}
+var dyn := {}
+var pickups := {}
+var notes := {}
+var hide_spots: Array[Interactable] = []
+var inspectables := {}
+var triggers := {}
+var glints: Array[Node3D] = []
+var nav_region: NavigationRegion3D
+var nav_ready := false
+var player: Player
+var ghost: Ghost
+var director: Director
+var hud: HUD
+var rain: CPUParticles3D
+var flash_light: DirectionalLight3D
+var player_floor := "L1"
+var outside := true
+var built := false
+var _cull_t := 0.0
+var _rng := RandomNumberGenerator.new()
+var _flame_mesh: Mesh
+var _glow_mesh: QuadMesh
+var _house: Node3D
+var _base_ambient := 0.1
+var _flash_boost := 0.0
+var _nv_boost := 0.0
+var _room_kind := ""
+var _rain_mode := ""
+var hatch_pos := Vector2(-0.5, -5.2)
+
+
+func _ready() -> void:
+	add_to_group("world")
+	_rng.seed = 7
+	hud = HUD.new()
+	hud.name = "HUD"
+	add_child(hud)
+	hud.show_loading(true, 0.05)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_setup_env()
+	nav_region = NavigationRegion3D.new()
+	nav_region.name = "Nav"
+	add_child(nav_region)
+	_house = Node3D.new()
+	_house.name = "House"
+	nav_region.add_child(_house)
+	var hb := HouseBuilder.new()
+	hb.build_all()
+	hud.show_loading(true, 0.25)
+	await get_tree().process_frame
+	var dyn_list := _build_props(hb)
+	hud.show_loading(true, 0.45)
+	await get_tree().process_frame
+	floors = hb.commit_all(_house)
+	hud.show_loading(true, 0.6)
+	await get_tree().process_frame
+	_spawn_dynamic(dyn_list)
+	_spawn_doors()
+	_spawn_items()
+	_spawn_triggers()
+	_spawn_special()
+	_spawn_nav_blockers()
+	hud.show_loading(true, 0.75)
+	await get_tree().process_frame
+	_setup_rain()
+	_spawn_player()
+	_spawn_ghost()
+	director = Director.new()
+	director.name = "Director"
+	add_child(director)
+	director.setup(self)
+	hud.bind(self)
+	hud.show_loading(true, 0.85)
+	_bake_nav()
+	await get_tree().process_frame
+	_apply_state()
+	_cull(true)
+	built = true
+	hud.show_loading(false, 1.0)
+	director.start()
+	ready_to_play.emit()
+
+
+# ---------------------------------------------------------------- environment
+func _setup_env() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.01, 0.012, 0.02)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.36, 0.42, 0.56)
+	env.ambient_light_energy = 0.1
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.015, 0.018, 0.026)
+	env.fog_density = 0.04
+	env.fog_sky_affect = 0.0
+	var we := WorldEnvironment.new()
+	we.name = "Env"
+	we.environment = env
+	add_child(we)
+	flash_light = DirectionalLight3D.new()
+	flash_light.name = "Lightning"
+	flash_light.rotation_degrees = Vector3(-55, 30, 0)
+	flash_light.light_color = Color(0.7, 0.78, 1.0)
+	flash_light.light_energy = 0.0
+	flash_light.visible = false
+	flash_light.shadow_enabled = false
+	add_child(flash_light)
+	Settings.changed.connect(_on_settings)
+	_on_settings()
+
+
+func _on_settings() -> void:
+	_base_ambient = lerpf(0.06, 0.16, clampf((Settings.brightness - 0.6) / 0.9, 0.0, 1.0))
+	_update_ambient()
+	if player:
+		player.apply_settings()
+
+
+func _update_ambient() -> void:
+	if env:
+		env.ambient_light_energy = _base_ambient + _flash_boost + _nv_boost
+
+
+func set_nv(on: bool) -> void:
+	_nv_boost = 0.7 if on else 0.0
+	env.fog_density = 0.018 if on else 0.04
+	hud.set_nv(on)
+	_update_ambient()
+
+
+func flash(v: float) -> void:
+	RenderingServer.global_shader_parameter_set("lightning", v)
+	_flash_boost = v * (0.9 if outside else 0.28)
+	flash_light.visible = outside and v > 0.01
+	flash_light.light_energy = v * 1.6
+	if outside:
+		env.background_color = Color(0.01, 0.012, 0.02).lerp(Color(0.35, 0.4, 0.55), v * 0.6)
+	else:
+		env.background_color = Color(0.01, 0.012, 0.02)
+	_update_ambient()
+
+
+# ---------------------------------------------------------------- props
+func _ctx(room: Dictionary) -> Dictionary:
+	return {"rng": _rng, "ceil_h": HouseData.FLOOR_H[room["f"]], "flames": []}
+
+
+func _prop_xf(room: Dictionary, d: Dictionary) -> Transform3D:
+	var p: Array = d.get("p", [0.0, 0.0])
+	var y0: float = HouseData.FLOOR_Y[room["f"]]
+	if d["t"] == "beams":
+		var c := HouseData.room_center(room)
+		return Transform3D(Basis(), Vector3(c.x, y0, c.z))
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(float(d.get("r", 0.0)))), Vector3(p[0], y0 + float(d.get("y", 0.0)), p[1]))
+
+
+func _build_props(hb: HouseBuilder) -> Array:
+	var dyn_list := []
+	for room_id in HouseData.PROPS.keys():
+		var room := HouseData.room(room_id)
+		var k := hb.kit(room_id, room["f"])
+		for d in HouseData.PROPS[room_id]:
+			var t: String = d["t"]
+			if t == "hatch" or (t == "inspect" and d.get("inspect", "") == "back_door"):
+				continue
+			var xf := _prop_xf(room, d)
+			var ctx := _ctx(room)
+			if t in Props.DYNAMIC:
+				dyn_list.append({"room": room, "d": d, "xf": xf})
+			elif t == "hatch":
+				pass
+			else:
+				Props.build(k, t, xf, d, ctx)
+			var entry := {"room": room, "d": d, "xf": xf, "flames": ctx["flames"]}
+			if d.has("light") and not (t in Props.DYNAMIC):
+				_queue_light(entry)
+			_queue_interactions(entry)
+			for fp in ctx["flames"]:
+				_pending_flames.append({"f": room["f"], "p": fp})
+	return dyn_list
+
+
+var _pending_lights := []
+var _pending_flames := []
+var _pending_areas := []
+
+
+func _queue_light(entry: Dictionary) -> void:
+	_pending_lights.append(entry)
+
+
+func _queue_interactions(entry: Dictionary) -> void:
+	var d: Dictionary = entry["d"]
+	if d.has("inspect") or d.has("hide") or d.get("save", false):
+		_pending_areas.append(entry)
+
+
+func _spawn_dynamic(dyn_list: Array) -> void:
+	for e in dyn_list:
+		var room: Dictionary = e["room"]
+		var d: Dictionary = e["d"]
+		var t: String = d["t"]
+		var ctx := _ctx(room)
+		var n := Props.make_node(t, d, ctx)
+		n.transform = e["xf"]
+		(floors[room["f"]] as Node3D).add_child(n)
+		var key: String = d.get("id", t)
+		if t == "chandelier" and room["id"] == "galeri":
+			key = "chandelier"
+		dyn[key if not dyn.has(key) else key + "_" + room["id"]] = n
+		if d.has("light"):
+			var lp: Vector3 = n.get_meta("light_pos", Vector3(0, 0.5, 0))
+			var parent: Node3D = n
+			if n.has_meta("light_parent"):
+				parent = n.get_node(String(n.get_meta("light_parent")))
+			_make_light(d["light"], t, d, parent, lp, room["f"])
+	for e in _pending_lights:
+		var room2: Dictionary = e["room"]
+		var d2: Dictionary = e["d"]
+		var t2: String = d2["t"]
+		var lp2 := Vector3(0, 0.4, 0)
+		var fl: Array = e["flames"]
+		if not fl.is_empty():
+			var acc := Vector3.ZERO
+			for fp in fl:
+				acc += fp
+			lp2 = (e["xf"] as Transform3D).affine_inverse() * (acc / fl.size()) + Vector3(0, 0.12, 0)
+		if t2 == "candle_ring":
+			lp2 = Vector3(0, 0.45, 0)
+		elif t2 == "bulb":
+			lp2 = Vector3(0, HouseData.FLOOR_H[room2["f"]] - 0.75, 0)
+		var holder := Node3D.new()
+		holder.transform = e["xf"]
+		(floors[room2["f"]] as Node3D).add_child(holder)
+		_make_light(d2["light"], t2, d2, holder, lp2, room2["f"])
+	_flame_mesh = _make_flame_mesh()
+	for f in _pending_flames:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _flame_mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = f["p"]
+		(floors[f["f"]] as Node3D).add_child(mi)
+	for e in _pending_areas:
+		_make_prop_area(e)
+
+
+func _make_flame_mesh() -> Mesh:
+	var k := MeshKit.new()
+	k.lathe("flame", [Vector2(0.0, -0.005), Vector2(0.011, 0.008), Vector2(0.012, 0.018), Vector2(0.007, 0.034), Vector2(0.0, 0.05)], 7)
+	return k.to_mesh()
+
+
+func _make_light(lname: String, t: String, d: Dictionary, parent: Node3D, lp: Vector3, f: String) -> void:
+	var l := FlickerLight.new()
+	l.name = "L_" + lname
+	l.position = lp
+	l.shadow_enabled = false
+	l.light_specular = 0.3
+	match t:
+		"candle_ring":
+			l.light_color = Color(1.0, 0.6, 0.28)
+			l.omni_range = 7.0
+			l.base = 1.5
+			l.omni_attenuation = 1.6
+		"candle", "sesajen":
+			l.light_color = Color(1.0, 0.58, 0.26)
+			l.omni_range = 4.5
+			l.base = 0.9
+			l.omni_attenuation = 1.6
+		"chandelier":
+			l.light_color = Color(1.0, 0.72, 0.42)
+			l.omni_range = 9.0
+			l.base = 1.4
+			l.mode = "broken"
+		"hang_lamp", "bulb":
+			l.light_color = Color(1.0, 0.75, 0.48)
+			l.omni_range = 6.0
+			l.base = 1.1
+			l.mode = "broken"
+		"swing_bulb":
+			l.light_color = Color(1.0, 0.7, 0.42)
+			l.omni_range = 6.5
+			l.base = 0.9
+			l.mode = "steady"
+		"moonbeam":
+			l.light_color = Color(0.55, 0.65, 0.9)
+			l.omni_range = 3.5
+			l.base = 0.45
+			l.mode = "steady"
+		_:
+			l.light_color = Color(1.0, 0.6, 0.3)
+			l.omni_range = 4.0
+			l.base = 0.8
+	if d.get("broken", false):
+		l.mode = "broken"
+	parent.add_child(l)
+	if t in ["candle", "sesajen", "candle_ring", "swing_bulb"]:
+		var g := MeshInstance3D.new()
+		if _glow_mesh == null:
+			_glow_mesh = QuadMesh.new()
+			_glow_mesh.size = Vector2(0.6, 0.6)
+			_glow_mesh.material = Mats.get_mat("soft_glow")
+		g.mesh = _glow_mesh
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.position = lp - Vector3(0, 0.08 if t != "candle_ring" else 0.3, 0)
+		if t == "candle_ring":
+			g.scale = Vector3.ONE * 2.0
+		parent.add_child(g)
+		l.glow = g
+	lights.append(l)
+	light_floor[l] = f
+	light_by_name[lname] = l
+
+
+func _make_prop_area(e: Dictionary) -> void:
+	var room: Dictionary = e["room"]
+	var d: Dictionary = e["d"]
+	var t: String = d["t"]
+	var xf: Transform3D = e["xf"]
+	var a := Interactable.new()
+	var box: Array = Props.AREA.get(t, [Vector3(0, 0.5, 0), Vector3(0.8, 1.0, 0.8)])
+	a.add_box(box[1], box[0])
+	a.transform = xf
+	if d.has("hide"):
+		var hv: Dictionary = Props.HIDE[t]
+		a.kind = "hide"
+		a.action = "SEMBUNYI"
+		a.prompt_text = "Sembunyi di lemari" if hv["kind"] == "lemari" else "Sembunyi di kolong ranjang"
+		a.data = {
+			"id": d["hide"], "kind": hv["kind"], "room": room["id"],
+			"view": xf * Transform3D(Basis(Vector3.UP, PI), hv["pos"]),
+			"exit": xf * Vector3(0, 0, HIDE_EXIT.get(t, 1.0)),
+			"front": xf * Vector3(0, 0, HIDE_EXIT.get(t, 1.0) + 0.3),
+		}
+		a.handler = _on_hide
+		hide_spots.append(a)
+	elif d.get("save", false):
+		a.kind = "radio"
+		a.action = "SIMPAN"
+		a.prompt_text = "Radio tua — simpan permainan"
+		a.data = {"room": room["id"]}
+		a.handler = _on_radio
+		var st := Audio.play_3d("radio_static", xf.origin + Vector3(0, 0.2, 0), -26.0, floors[room["f"]], 1.0, 6.0)
+		if st:
+			st.position = xf.origin + Vector3(0, 0.2, 0)
+	else:
+		a.kind = "inspect"
+		a.action = "PERIKSA"
+		a.prompt_text = "Periksa"
+		a.data = {"inspect": d["inspect"], "room": room["id"], "t": t}
+		a.handler = _on_inspect
+		inspectables[d["inspect"] + "_" + room["id"]] = a
+	(floors[room["f"]] as Node3D).add_child(a)
+
+
+# ---------------------------------------------------------------- doors
+func _spawn_doors() -> void:
+	for d in HouseData.DOORS:
+		if d["kind"] == "arch":
+			continue
+		var door := Door.new()
+		door.setup(d)
+		(floors[d["f"]] as Node3D).add_child(door)
+		doors[d["id"]] = door
+
+
+# ---------------------------------------------------------------- items
+func _spawn_items() -> void:
+	for p in HouseData.PICKUPS:
+		if Game.is_picked(p["id"]):
+			continue
+		var room := HouseData.room(p["room"])
+		var y0: float = HouseData.FLOOR_Y[room["f"]]
+		var pos := Vector3(p["p"][0], y0 + float(p["p"][1]), p["p"][2])
+		var holder := Node3D.new()
+		holder.name = "Pickup_" + p["id"]
+		holder.position = pos
+		holder.rotation.y = _rng.randf() * TAU
+		(floors[room["f"]] as Node3D).add_child(holder)
+		var mi := MeshInstance3D.new()
+		mi.mesh = Props.item_mesh(p["item"])
+		holder.add_child(mi)
+		_add_glint(holder, Vector3(0, 0.12, 0))
+		var a := Interactable.new()
+		a.kind = "pickup"
+		a.action = "AMBIL"
+		a.prompt_text = "Ambil " + Game.ITEMS[p["item"]]["name"]
+		a.data = {"id": p["id"], "item": p["item"], "node": holder}
+		a.add_box(Vector3(0.55, 0.45, 0.55), Vector3(0, 0.12, 0))
+		a.handler = _on_pickup
+		holder.add_child(a)
+		pickups[p["id"]] = a
+	for n in HouseData.NOTE_SPAWNS:
+		var room2 := HouseData.room(n["room"])
+		var y1: float = HouseData.FLOOR_Y[room2["f"]]
+		var pos2 := Vector3(n["p"][0], y1 + float(n["p"][1]), n["p"][2])
+		var holder2 := Node3D.new()
+		holder2.name = "Note_" + n["id"]
+		holder2.position = pos2
+		(floors[room2["f"]] as Node3D).add_child(holder2)
+		var mi2 := MeshInstance3D.new()
+		if n.get("wall", false):
+			mi2.mesh = Props.item_mesh("note_wall")
+			holder2.rotation.y = -PI * 0.5
+		else:
+			mi2.mesh = Props.item_mesh("note")
+			holder2.rotation.y = _rng.randf_range(-0.6, 0.6)
+		holder2.add_child(mi2)
+		if not Game.has_note(n["note"]):
+			_add_glint(holder2, Vector3(0, 0.08, 0))
+		var a2 := Interactable.new()
+		a2.kind = "note"
+		a2.action = "BACA"
+		a2.prompt_text = "Baca: " + Game.NOTES[n["note"]]["title"]
+		a2.data = {"id": n["id"], "note": n["note"], "node": holder2}
+		a2.add_box(Vector3(0.6, 0.5 if not n.get("wall", false) else 0.8, 0.6), Vector3.ZERO)
+		a2.handler = _on_note
+		holder2.add_child(a2)
+		notes[n["id"]] = a2
+
+
+func _add_glint(parent: Node3D, at: Vector3) -> void:
+	var g := MeshInstance3D.new()
+	g.name = "Glint"
+	var q := QuadMesh.new()
+	q.size = Vector2(0.22, 0.22)
+	q.material = Mats.get_mat("glint")
+	g.mesh = q
+	g.position = at
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(g)
+	glints.append(g)
+
+
+func _spawn_triggers() -> void:
+	for t in HouseData.TRIGGERS:
+		var f: String = t["f"]
+		var rc: Array = t["rect"]
+		var y0: float = HouseData.FLOOR_Y[f]
+		if t["id"] in ["back_yard", "well"]:
+			y0 = HouseData.GROUND_Y
+		var a := Area3D.new()
+		a.name = "Trig_" + t["id"]
+		a.collision_layer = 16
+		a.collision_mask = 4
+		a.monitorable = false
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(rc[2] - rc[0], 2.4, rc[3] - rc[1])
+		cs.shape = sh
+		a.add_child(cs)
+		a.position = Vector3((rc[0] + rc[2]) * 0.5, y0 + 1.2, (rc[1] + rc[3]) * 0.5)
+		add_child(a)
+		var tid: String = t["id"]
+		a.body_entered.connect(func(b): if b is Player: director.on_trigger(tid))
+		triggers[tid] = a
+
+
+## Attic hatch, kiln altar, gate, well.
+func _spawn_special() -> void:
+	# --- attic hatch in the storage2 ceiling (L2) ---
+	var hx := -0.5
+	var hz := -5.2
+	for d0 in HouseData.PROPS["storage2"]:
+		if d0["t"] == "hatch":
+			hx = d0["p"][0]
+			hz = d0["p"][1]
+	hatch_pos = Vector2(hx, hz)
+	var l2: float = HouseData.FLOOR_Y["L2"]
+	var ceil: float = l2 + HouseData.FLOOR_H["L2"]
+	var hatch := Node3D.new()
+	hatch.name = "Hatch"
+	(floors["L2"] as Node3D).add_child(hatch)
+	hatch.position = Vector3(hx, ceil, hz)
+	var hk := MeshKit.new()
+	hk.color = Color(0.5, 0.42, 0.34)
+	hk.box("wood_rough", Vector3(0, -0.03, 0), Vector3(1.1, 0.05, 1.1))
+	hk.color = Color(0.25, 0.22, 0.2)
+	hk.box("iron", Vector3(0, -0.07, 0.4), Vector3(0.12, 0.04, 0.06))
+	hk.color = Color.WHITE
+	var panel := Node3D.new()
+	panel.name = "Panel"
+	panel.position = Vector3(0, 0, -0.55)
+	hatch.add_child(panel)
+	var pmi := MeshInstance3D.new()
+	pmi.mesh = hk.to_mesh()
+	pmi.position = Vector3(0, 0, 0.55)
+	panel.add_child(pmi)
+	var lk := MeshKit.new()
+	lk.color = Color(0.55, 0.46, 0.36)
+	var top := Vector3(0, 0, -0.3)
+	var bot := Vector3(0, -HouseData.FLOOR_H["L2"], 0.9)
+	for sx in [-0.22, 0.22]:
+		lk.rod("wood_rough", top + Vector3(sx, 0, 0), bot + Vector3(sx, 0, 0), 0.03, 5)
+	for i in 10:
+		var tt := (i + 0.5) / 10.0
+		var p := top.lerp(bot, tt)
+		lk.box("wood_rough", p, Vector3(0.46, 0.04, 0.08))
+	lk.color = Color(0.02, 0.02, 0.02)
+	lk.rect("plain", "y", -0.005, -1, [-0.5, -0.5, 0.5, 0.5])
+	lk.color = Color.WHITE
+	var ladder := MeshInstance3D.new()
+	ladder.name = "Ladder"
+	ladder.mesh = lk.to_mesh()
+	ladder.visible = false
+	hatch.add_child(ladder)
+	dyn["hatch"] = hatch
+	var ha := Interactable.new()
+	ha.kind = "hatch"
+	ha.action = "PERIKSA"
+	ha.prompt_text = "Pintu loteng"
+	# up at the ceiling: the player has to look up to find it
+	ha.add_box(Vector3(1.4, 0.9, 1.6), Vector3(hx, l2 + 2.75, hz + 0.2))
+	ha.handler = _on_hatch
+	(floors["L2"] as Node3D).add_child(ha)
+	inspectables["hatch"] = ha
+	# attic side: dark opening + ladder top, and a way down
+	var at: float = HouseData.FLOOR_Y["AT"]
+	var ak := MeshKit.new()
+	ak.color = Color(0.02, 0.02, 0.02)
+	ak.rect("plain", "y", at + 0.005, 1, [hx - 0.5, hz - 0.5, hx + 0.5, hz + 0.5])
+	ak.color = Color(0.55, 0.46, 0.36)
+	ak.box("wood_rough", Vector3(hx, at + 0.04, hz - 0.55), Vector3(1.2, 0.08, 0.1))
+	ak.box("wood_rough", Vector3(hx, at + 0.04, hz + 0.55), Vector3(1.2, 0.08, 0.1))
+	ak.box("wood_rough", Vector3(hx - 0.55, at + 0.04, hz), Vector3(0.1, 0.08, 1.2))
+	ak.box("wood_rough", Vector3(hx + 0.55, at + 0.04, hz), Vector3(0.1, 0.08, 1.2))
+	for sx2 in [-0.22, 0.22]:
+		ak.rod("wood_rough", Vector3(hx + sx2, at + 0.5, hz - 0.3), Vector3(hx + sx2, at - 0.3, hz + 0.1), 0.03, 5)
+	ak.color = Color.WHITE
+	ak.add_box_shape(Vector3(hx, at + 0.3, hz), Vector3(1.2, 0.6, 1.2))
+	ak.commit(floors["AT"], "AtticHatch")
+	var hd := Interactable.new()
+	hd.kind = "hatch_down"
+	hd.action = "TURUN"
+	hd.prompt_text = "Turun dari loteng"
+	hd.add_box(Vector3(1.6, 1.4, 1.6), Vector3(hx, at + 0.7, hz))
+	hd.handler = _on_hatch_down
+	(floors["AT"] as Node3D).add_child(hd)
+	# --- kiln altar + fire ---
+	var kroom := HouseData.room("kiln")
+	var kd := {}
+	for d in HouseData.PROPS["kiln"]:
+		if d["t"] == "kiln":
+			kd = d
+	var kxf := _prop_xf(kroom, kd)
+	var fire := Props.make_node("kiln_fire", {}, {"rng": _rng})
+	fire.transform = kxf * Transform3D(Basis(), Vector3(0, 0, 1.0))
+	fire.visible = false
+	(floors["B"] as Node3D).add_child(fire)
+	dyn["kiln_fire"] = fire
+	var fl := FlickerLight.new()
+	fl.name = "KilnFire"
+	fl.light_color = Color(1.0, 0.45, 0.15)
+	fl.omni_range = 10.0
+	fl.base = 2.6
+	fl.mode = "dead"
+	fl.position = Vector3(0, 0.9, 1.6)
+	fire.add_child(fl)
+	lights.append(fl)
+	light_floor[fl] = "B"
+	light_by_name["kiln_fire"] = fl
+	var ka := Interactable.new()
+	ka.kind = "kiln"
+	ka.action = "PERIKSA"
+	ka.prompt_text = "Periksa tungku"
+	var kbox: Array = Props.AREA["kiln"]
+	ka.add_box(kbox[1], kbox[0])
+	ka.transform = kxf
+	ka.handler = _on_kiln
+	(floors["B"] as Node3D).add_child(ka)
+	inspectables["kiln"] = ka
+	# --- gate + well (outside) ---
+	var ga := Interactable.new()
+	ga.kind = "inspect"
+	ga.prompt_text = "Periksa gerbang"
+	ga.data = {"inspect": "gate"}
+	ga.add_box(Vector3(3.6, 2.4, 0.8), Vector3(0, HouseData.GROUND_Y + 1.2, HouseBuilder.YARD[3]))
+	ga.handler = _on_inspect
+	(floors["yard"] as Node3D).add_child(ga)
+	var wa := Interactable.new()
+	wa.kind = "inspect"
+	wa.prompt_text = "Periksa sumur"
+	wa.data = {"inspect": "well"}
+	wa.add_box(Vector3(2.4, 1.6, 2.4), Vector3(10.0, HouseData.GROUND_Y + 0.8, -20.0))
+	wa.handler = _on_inspect
+	(floors["yard"] as Node3D).add_child(wa)
+
+
+## Invisible boxes (layer 6) filling the safe rooms and their doorways: the
+## navmesh bake sees them as solid, so the ghost has no floor to stand on in
+## there. The player (mask 1|2) walks straight through them.
+func _spawn_nav_blockers() -> void:
+	var body := StaticBody3D.new()
+	body.name = "NavBlockers"
+	body.collision_layer = 32
+	body.collision_mask = 0
+	_house.add_child(body)
+	for d in HouseData.DOORS:
+		if not (d["id"] in SAFE_BLOCKERS):
+			continue
+		var w: float = d["w"] + 0.4
+		_add_blocker(body, Vector3(d["x"], HouseData.FLOOR_Y[d["f"]] + 1.0, d["z"]), Vector3(w, 2.0, 0.9) if d["axis"] == "x" else Vector3(0.9, 2.0, w))
+	for rid in HouseData.SAFE_ROOMS:
+		var r := HouseData.room(rid)
+		var rc: Array = r["rect"]
+		var y0: float = HouseData.FLOOR_Y[r["f"]]
+		# Recast only rasterises surfaces, so a box standing on the floor would
+		# leave the floor walkable inside it. A slab hovering 1 m up leaves too
+		# little headroom under it, and its top is either too close to the
+		# floor above (L1) or outside the bake box (L2).
+		var top: float = 2.4 if r["f"] != "L2" else 6.0
+		_add_blocker(body, Vector3((rc[0] + rc[2]) * 0.5, y0 + (1.0 + top) * 0.5, (rc[1] + rc[3]) * 0.5), Vector3(rc[2] - rc[0], top - 1.0, rc[3] - rc[1]))
+
+
+func _add_blocker(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	cs.position = pos
+	body.add_child(cs)
+
+
+func _bake_nav() -> void:
+	var nm := NavigationMesh.new()
+	nm.agent_radius = 0.3
+	nm.agent_height = 1.7
+	nm.agent_max_climb = 0.3
+	nm.agent_max_slope = 40.0
+	nm.cell_size = 0.15
+	nm.cell_height = 0.1
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1 | 32
+	nm.filter_baking_aabb = AABB(Vector3(-15.5, -4.0, -11.5), Vector3(31.0, 10.6, 23.0))
+	# Drop islands under ~9 m2 (table and bed tops, shelves).
+	nm.region_min_size = 20.0
+	nav_region.navigation_mesh = nm
+	nav_region.bake_finished.connect(_on_nav_baked, CONNECT_ONE_SHOT)
+	nav_region.bake_navigation_mesh(true)
+
+
+func _on_nav_baked() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	nav_ready = true
+	if ghost:
+		ghost.on_nav_ready()
+
+
+func nav_map() -> RID:
+	return get_world_3d().navigation_map
+
+
+# ---------------------------------------------------------------- rain
+func _setup_rain() -> void:
+	rain = CPUParticles3D.new()
+	rain.name = "Rain"
+	rain.amount = 600
+	rain.lifetime = 0.6
+	rain.preprocess = 1.0
+	rain.local_coords = false
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(11, 0.5, 11)
+	rain.direction = Vector3(0.08, -1, 0.03)
+	rain.spread = 2.0
+	rain.initial_velocity_min = 13.0
+	rain.initial_velocity_max = 16.0
+	rain.gravity = Vector3(0, -6, 0)
+	rain.emitting = false
+	rain.visible = false
+	var q := QuadMesh.new()
+	q.size = Vector2(0.014, 0.55)
+	q.material = Mats.get_mat("rain_drop")
+	rain.mesh = q
+	add_child(rain)
+
+
+## Outside: a box of rain around the player. Inside near a door: a box just
+## outside that door, so the rain shows through the doorway. The rain shader
+## hides drops under the roofs either way.
+func _update_rain(p: Vector3, near_front: bool, near_back: bool) -> void:
+	var mode := "off"
+	if outside:
+		mode = "around"
+	elif near_front:
+		mode = "front"
+	elif near_back:
+		mode = "back"
+	if mode != _rain_mode:
+		_rain_mode = mode
+		rain.emitting = mode != "off"
+		rain.visible = mode != "off"
+		match mode:
+			"around":
+				rain.emission_box_extents = Vector3(11, 0.5, 11)
+			"front":
+				rain.emission_box_extents = Vector3(9, 0.5, 5)
+			"back":
+				rain.emission_box_extents = Vector3(6, 0.5, 4)
+	match mode:
+		"around":
+			rain.global_position = p + Vector3(0, 7.0, 0) + player.velocity * 0.4
+		"front":
+			rain.global_position = Vector3(clampf(p.x, -8, 8), 7.5, 17.0)
+		"back":
+			rain.global_position = Vector3(10, 7.5, -16.0)
+
+
+# ---------------------------------------------------------------- actors
+func _spawn_player() -> void:
+	player = Player.new()
+	player.name = "Player"
+	add_child(player)
+	var pd: Dictionary = Game.state.get("player", {})
+	if pd.has("pos"):
+		var pp: Array = pd["pos"]
+		player.global_position = Vector3(pp[0], pp[1], pp[2])
+		player.set_look(float(pd.get("yaw", 0.0)), float(pd.get("pitch", 0.0)))
+		player.flashlight_on = bool(pd.get("light", true))
+	else:
+		var s: Array = HouseData.PLAYER_START
+		player.global_position = Vector3(s[0], HouseData.GROUND_Y + 0.05, s[1])
+		player.set_look(deg_to_rad(s[2]), 0.0)
+	player.world = self
+
+
+func _spawn_ghost() -> void:
+	ghost = Ghost.new()
+	ghost.name = "Ghost"
+	add_child(ghost)
+	ghost.setup(self, player)
+
+
+func _apply_state() -> void:
+	var front: Door = doors["front"]
+	if Game.flag("entered"):
+		front.set_open_instant(false)
+		front.lock_with("front")
+	else:
+		front.set_open_instant(true, true)
+	var back: Door = doors["back"]
+	if Game.flag("finale_done"):
+		back.lock_with("")
+		_set_kiln_burning(true)
+	if Game.flag("ladder_down"):
+		_deploy_ladder(true)
+	for p in HouseData.NOTE_SPAWNS:
+		pass
+
+
+func _set_kiln_burning(on: bool) -> void:
+	var fire: Node3D = dyn["kiln_fire"]
+	fire.visible = on
+	var fl: FlickerLight = light_by_name["kiln_fire"]
+	fl.mode = "candle" if on else "dead"
+
+
+# ---------------------------------------------------------------- handlers
+func _on_pickup(a: Interactable, _p: Node3D) -> void:
+	var item: String = a.data["item"]
+	var pid: String = a.data["id"]
+	if Game.is_picked(pid):
+		return
+	Game.mark_picked(pid)
+	var node: Node3D = a.data["node"]
+	a.disable()
+	if item.begins_with("key_") or item in ["crank", "bedong", "camera"]:
+		Audio.play("pickup_key", -2.0)
+	else:
+		Audio.play("pickup", -4.0)
+	Game.add_item(item)
+	var nm: String = Game.ITEMS[item]["name"]
+	if item == "battery":
+		Game.toast.emit("Baterai +1  (total %d)" % Game.item_count("battery"), "battery")
+	else:
+		Game.toast.emit(nm + " didapat", Game.ITEMS[item]["icon"])
+	Settings.vibrate(25)
+	glints.erase(node.get_node_or_null("Glint"))
+	node.queue_free()
+	pickups.erase(pid)
+	Game.make_noise(player.global_position, 2.5)
+	director.on_pickup(item, pid)
+
+
+func _on_note(a: Interactable, _p: Node3D) -> void:
+	var nid: String = a.data["note"]
+	Audio.play("paper", -3.0)
+	var node: Node3D = a.data["node"]
+	var g := node.get_node_or_null("Glint")
+	if g:
+		glints.erase(g)
+		g.queue_free()
+	var first := not Game.has_note(nid)
+	Game.read_note(nid)
+	director.on_note(nid, first)
+
+
+func _on_inspect(a: Interactable, _p: Node3D) -> void:
+	var key: String = a.data.get("inspect", "")
+	var txt: String = Game.INSPECT.get(key, "")
+	if txt != "":
+		Game.subtitle.emit(txt, 4.5)
+	director.on_inspect(key, a)
+
+
+func _on_hide(a: Interactable, _p: Node3D) -> void:
+	player.enter_hide(a)
+
+
+func _on_radio(a: Interactable, _p: Node3D) -> void:
+	if ghost and ghost.is_hunting_player():
+		Game.subtitle.emit("Tidak sekarang... dia terlalu dekat.", 2.5)
+		return
+	Audio.play("save", -4.0)
+	Audio.play("radio_static", -10.0)
+	Game.save_game(player.save_data())
+	Game.toast.emit("Permainan disimpan", "note")
+
+
+func _on_kiln(a: Interactable, _p: Node3D) -> void:
+	if Game.flag("finale_done"):
+		Game.subtitle.emit("Apinya hangat. Untuk pertama kalinya, rumah ini terasa tenang.", 4.0)
+		return
+	if Game.has_item("bedong"):
+		director.finale()
+	else:
+		Game.subtitle.emit(Game.INSPECT["kiln"], 4.5)
+
+
+func _on_hatch(a: Interactable, _p: Node3D) -> void:
+	if Game.flag("ladder_down"):
+		player.climb_to(Vector3(hatch_pos.x + 1.0, HouseData.FLOOR_Y["AT"] + 0.05, hatch_pos.y + 0.7), -0.9, "Naik ke loteng...")
+		return
+	if Game.has_item("crank"):
+		Game.set_flag("ladder_down")
+		_deploy_ladder(false)
+		Game.subtitle.emit("Engkol berputar. Tangga loteng turun dengan derit panjang.", 3.5)
+		Game.make_noise(player.global_position, 12.0)
+	else:
+		Game.subtitle.emit("Ada pintu loteng di plafon. Ada lubang engkol, tapi engkolnya tidak ada.", 4.0)
+
+
+func _on_hatch_down(a: Interactable, _p: Node3D) -> void:
+	# She cannot climb, but she can wait at the bottom of the ladder.
+	var bottom := Vector3(hatch_pos.x, HouseData.FLOOR_Y["L2"], hatch_pos.y + 1.0)
+	if ghost and ghost.visible and ghost.active and ghost.global_position.distance_to(bottom) < 5.5:
+		Audio.play("whisper_close", -8.0, "Voice")
+		Game.subtitle.emit("(Ada yang berdiri tepat di bawah tangga... Tunggu dulu.)", 3.5)
+		return
+	player.climb_to(Vector3(hatch_pos.x, HouseData.FLOOR_Y["L2"] + 0.05, hatch_pos.y + 1.4), PI, "Turun dari loteng...")
+
+
+func _deploy_ladder(instant: bool) -> void:
+	var hatch: Node3D = dyn["hatch"]
+	var panel: Node3D = hatch.get_node("Panel")
+	var ladder: Node3D = hatch.get_node("Ladder")
+	ladder.visible = true
+	var ia: Interactable = inspectables["hatch"]
+	ia.prompt_text = "Naik ke loteng"
+	ia.action = "NAIK"
+	# now the ladder itself can be used too
+	for c in ia.get_children():
+		if c is CollisionShape3D:
+			var cs := c as CollisionShape3D
+			(cs.shape as BoxShape3D).size = Vector3(1.2, 2.9, 1.8)
+			cs.position = Vector3(hatch_pos.x, HouseData.FLOOR_Y["L2"] + 1.6, hatch_pos.y + 0.4)
+	if instant:
+		panel.rotation.x = -1.4
+		return
+	Audio.play_3d("creak2", hatch.global_position, 2.0)
+	Audio.play_3d("door_open", hatch.global_position, -2.0, null, 3.0, 25.0, "SFX", 0.6)
+	var tw := create_tween()
+	tw.tween_property(panel, "rotation:x", -1.4, 1.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	ladder.scale = Vector3(1, 0.05, 1)
+	tw.parallel().tween_property(ladder, "scale", Vector3.ONE, 1.6).set_delay(0.4)
+
+
+# ---------------------------------------------------------------- per frame
+func _process(delta: float) -> void:
+	if not built:
+		return
+	_cull_t -= delta
+	if _cull_t <= 0.0:
+		_cull_t = 0.2
+		_cull(false)
+	var t := Time.get_ticks_msec() / 1000.0
+	for g in glints:
+		if is_instance_valid(g):
+			var s := 0.75 + 0.25 * sin(t * 3.0 + float(g.get_instance_id() % 7))
+			g.scale = Vector3.ONE * s
+	if _rain_mode == "around":
+		rain.global_position = player.global_position + Vector3(0, 7.0, 0) + player.velocity * 0.4
+
+
+func _cull(force: bool) -> void:
+	if player == null:
+		return
+	var p := player.global_position
+	var was_outside := outside
+	outside = not HouseData.inside_house(p)
+	player_floor = HouseData.floor_of_y(p.y + 0.3)
+	var show := {"B": false, "L1": false, "L2": false, "AT": false}
+	var near_front := p.distance_to(Vector3(0, 0.0, 11.0)) < 8.0
+	var near_back := p.distance_to(Vector3(10, 0, -11.0)) < 6.0
+	if outside:
+		show["L1"] = p.distance_to(Vector3(0, 0, 11)) < 30.0 or p.distance_to(Vector3(10, 0, -11)) < 16.0
+		show["L2"] = show["L1"]
+	else:
+		show[player_floor] = true
+		# The foyer is double height: from around it both levels can be seen.
+		var central := p.x > -9.5 and p.x < 9.5 and p.z > -1.0 and p.z < 11.2
+		if central and (player_floor == "L1" or player_floor == "L2"):
+			show["L1"] = true
+			show["L2"] = true
+		var in_cellar := p.x > -1.2 and p.x < 5.2 and p.z > -11.2 and p.z < 0.3 and p.y > -4.0 and p.y < 3.0
+		if in_cellar:
+			show["B"] = true
+			show["L1"] = true
+		if player_floor == "AT":
+			show["L2"] = true
+		if player_floor == "L2" and p.x > -4.2 and p.x < 3.2 and p.z < 0.2:
+			show["AT"] = Game.flag("ladder_down")
+	for f in show.keys():
+		(floors[f] as Node3D).visible = show[f]
+	var near_ext := outside or near_front or near_back
+	(floors["exterior"] as Node3D).visible = near_ext
+	(floors["yard"] as Node3D).visible = near_ext
+	_update_rain(p, near_front, near_back)
+	# lights: the nearest few on visible floors
+	var cand := []
+	for l in lights:
+		if not is_instance_valid(l):
+			continue
+		var lf: String = light_floor.get(l, "L1")
+		var ok: bool = show.get(lf, true)
+		var dist := l.global_position.distance_to(p)
+		if ok and dist < 18.0:
+			cand.append([dist, l])
+		else:
+			l.culled = true
+	cand.sort_custom(func(a, b): return a[0] < b[0])
+	for i in cand.size():
+		(cand[i][1] as FlickerLight).culled = i >= 6
+	if force or was_outside != outside:
+		director.on_outside_changed(outside)
+	var kind := "outside" if outside else ("basement" if player_floor == "B" else "house")
+	if kind != _room_kind:
+		_room_kind = kind
+		Audio.set_room(kind)
+
+
+# ---------------------------------------------------------------- queries
+## A point on the navmesh inside the room, on its floor (not on top of
+## furniture or on the stairs).
+func random_room_point(room_id: String) -> Vector3:
+	var r := HouseData.room(room_id)
+	var rc: Array = r["rect"]
+	var y0: float = HouseData.FLOOR_Y[r["f"]]
+	var p := Vector3((rc[0] + rc[2]) * 0.5, y0, (rc[1] + rc[3]) * 0.5)
+	if not nav_ready:
+		return p
+	var best := NavigationServer3D.map_get_closest_point(nav_map(), p)
+	for i in 8:
+		p = Vector3(_rng.randf_range(rc[0] + 0.8, rc[2] - 0.8), y0, _rng.randf_range(rc[1] + 0.8, rc[3] - 0.8))
+		var q := NavigationServer3D.map_get_closest_point(nav_map(), p)
+		if absf(q.y - Ghost.NAV_LIFT - y0) < 0.3 and q.x > rc[0] and q.x < rc[2] and q.z > rc[1] and q.z < rc[3]:
+			return q
+	return best
+
+
+func is_safe_room(p: Vector3) -> bool:
+	var r := HouseData.room_at(p)
+	return not r.is_empty() and r.get("safe", false)
+
+
+## Just outside the safe room's doorway nearest to `from`: where the ghost waits.
+func safe_room_door(p: Vector3, from: Vector3) -> Vector3:
+	var r := HouseData.room_at(p)
+	if r.is_empty():
+		return p
+	var rc: Array = r["rect"]
+	var c := HouseData.room_center(r)
+	var best := p
+	var best_d := INF
+	for d in HouseData.DOORS:
+		if d["f"] != r["f"] or not (d["id"] in SAFE_BLOCKERS):
+			continue
+		var dp := Vector3(d["x"], c.y, d["z"])
+		if dp.x < rc[0] - 0.05 or dp.x > rc[2] + 0.05 or dp.z < rc[1] - 0.05 or dp.z > rc[3] + 0.05:
+			continue
+		var out := dp
+		if d["axis"] == "x":
+			out.z += signf(dp.z - c.z) * 1.2
+		else:
+			out.x += signf(dp.x - c.x) * 1.2
+		var dd := out.distance_to(from)
+		if dd < best_d:
+			best_d = dd
+			best = out
+	return best
+
+
+func door_list() -> Array:
+	return doors.values()

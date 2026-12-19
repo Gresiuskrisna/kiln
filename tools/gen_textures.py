@@ -1,0 +1,772 @@
+#!/usr/bin/env python3
+"""Procedural texture generator for TUNGKU.
+
+Generates tileable albedo + normal maps, UI paper, item icons, paintings,
+and launcher icons. Run:  python3 tools/gen_textures.py  (from repo root)
+Everything is deterministic (fixed seeds).
+"""
+import math
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEX = os.path.join(ROOT, "textures")
+ICONS = os.path.join(ROOT, "textures", "icons")
+os.makedirs(TEX, exist_ok=True)
+os.makedirs(ICONS, exist_ok=True)
+
+
+# ---------------------------------------------------------------- utilities
+def rng(seed):
+    return np.random.default_rng(seed)
+
+
+def fbm(h, w, beta=2.0, seed=0, ax=1.0, ay=1.0, lo=0.0):
+    """Tileable fractal noise via FFT filtering. ax/ay stretch frequencies."""
+    r = rng(seed)
+    white = r.standard_normal((h, w))
+    fy = np.fft.fftfreq(h)[:, None] * h * ay
+    fx = np.fft.fftfreq(w)[None, :] * w * ax
+    f = np.sqrt(fx * fx + fy * fy)
+    f[0, 0] = 1.0
+    amp = 1.0 / np.power(f, beta / 2.0)
+    if lo > 0:
+        amp *= np.clip(f / lo, 0, 1)
+    amp[0, 0] = 0.0
+    out = np.real(np.fft.ifft2(np.fft.fft2(white) * amp))
+    out -= out.min()
+    out /= max(out.max(), 1e-9)
+    return out
+
+
+def worley(h, w, n, seed=0):
+    """Tileable Worley noise: returns (F1, F2, cell_id) normalised by cell size."""
+    r = rng(seed)
+    pts = r.random((n, 2)) * [h, w]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    f1 = np.full((h, w), 1e9, np.float32)
+    f2 = np.full((h, w), 1e9, np.float32)
+    cid = np.zeros((h, w), np.int32)
+    for i, (py, px) in enumerate(pts):
+        dy = np.abs(yy - py)
+        dy = np.minimum(dy, h - dy)
+        dx = np.abs(xx - px)
+        dx = np.minimum(dx, w - dx)
+        d = np.sqrt(dx * dx + dy * dy)
+        closer = d < f1
+        f2 = np.where(closer, f1, np.minimum(f2, d))
+        cid = np.where(closer, i, cid)
+        f1 = np.where(closer, d, f1)
+    cell = math.sqrt(h * w / n)
+    return f1 / cell, f2 / cell, cid
+
+
+def smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def lerp(a, b, t):
+    t = np.asarray(t)
+    if t.ndim == 2:
+        t = t[..., None]
+    return a + (b - a) * t
+
+
+def col(*c):
+    return np.array(c, np.float32)
+
+
+def normal_from_height(hm, strength=2.0):
+    dx = (np.roll(hm, -1, 1) - np.roll(hm, 1, 1)) * 0.5
+    dy = (np.roll(hm, -1, 0) - np.roll(hm, 1, 0)) * 0.5
+    nx = -dx * strength
+    ny = dy * strength  # OpenGL (Y+) convention, image rows grow downward
+    nz = np.ones_like(hm)
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    n = np.stack([nx / ln, ny / ln, nz / ln], -1)
+    return (n * 0.5 + 0.5)
+
+
+def save_rgb(arr, name):
+    a = np.clip(arr, 0, 1)
+    Image.fromarray((a * 255 + 0.5).astype(np.uint8), "RGB").save(os.path.join(TEX, name), optimize=True)
+
+
+def save_pair(albedo, height, name, strength=2.0):
+    save_rgb(albedo, name + ".png")
+    save_rgb(normal_from_height(height, strength), name + "_n.png")
+    print("  ", name)
+
+
+def stain_layer(h, w, seed, thresh=0.62, scale_beta=2.6):
+    """Water-stain mask and its darker ring."""
+    n = fbm(h, w, scale_beta, seed)
+    inside = smooth(thresh, thresh + 0.03, n)
+    ring = np.exp(-((n - thresh) ** 2) / (2 * 0.008 ** 2))
+    return inside, ring
+
+
+# ---------------------------------------------------------------- materials
+def wallpaper(name, base, motif, seed, w=512, h=1024):
+    """Faded damask wallpaper (1.6 m x 3.2 m). Bottom of image = floor."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    cell = 128.0
+    u = (xx % cell) / cell - 0.5
+    v = (yy % (cell * 1.5)) / (cell * 1.5) - 0.5
+    r = np.sqrt(u * u + (v * 0.85) ** 2)
+    th = np.arctan2(v, u)
+    petal = 0.24 + 0.07 * np.cos(4 * th) + 0.035 * np.cos(8 * th + 0.5)
+    med = smooth(0.012, 0.0, r - petal)
+    inner = smooth(0.01, 0.0, r - 0.09 - 0.03 * np.cos(6 * th))
+    hole = smooth(0.0, 0.01, r - 0.05)
+    # half-drop small diamonds between medallions
+    u2 = ((xx + cell / 2) % cell) / cell - 0.5
+    v2 = ((yy + cell * 0.75) % (cell * 1.5)) / (cell * 1.5) - 0.5
+    dia = smooth(0.01, 0.0, np.abs(u2) * 1.2 + np.abs(v2) * 0.9 - 0.1)
+    stripe = smooth(0.4, 0.5, np.abs(((xx % 32) / 32.0) - 0.5) * 2) * 0.35
+    pattern = np.clip(med - inner * 0.6 + inner * hole * 0.6 + dia, 0, 1)
+    pattern = np.maximum(pattern, stripe * 0.4)
+    alb = lerp(base, motif, pattern)
+    # paper fibre + fading
+    fib = fbm(h, w, 1.2, seed + 1)
+    low = fbm(h, w, 3.0, seed + 2)
+    alb *= (0.86 + 0.18 * low)[..., None]
+    alb *= (0.96 + 0.06 * fib)[..., None]
+    yellow = col(0.55, 0.47, 0.30)
+    alb = lerp(alb, yellow * alb.mean(-1, keepdims=True) * 1.6, 0.18 * low)
+    # water stains
+    inside, ring = stain_layer(h, w, seed + 3, 0.66)
+    alb = lerp(alb, alb * col(0.78, 0.68, 0.52), inside * 0.6)
+    alb = lerp(alb, alb * col(0.45, 0.36, 0.25), ring * 0.7)
+    # peeling patches reveal plaster
+    peel_n = fbm(h, w, 2.4, seed + 4)
+    peel = smooth(0.74, 0.745, peel_n)
+    plaster = col(0.62, 0.6, 0.55) * (0.8 + 0.3 * fib)[..., None]
+    alb = lerp(alb, plaster, peel)
+    edge = np.exp(-((peel_n - 0.74) ** 2) / (2 * 0.004 ** 2))
+    alb = lerp(alb, alb * 0.55, edge * 0.8)
+    # grime toward the floor (bottom 18%) and ceiling (top 4%)
+    t = yy / h
+    grime = smooth(0.80, 1.0, t) * (0.6 + 0.4 * low)
+    alb = lerp(alb, alb * col(0.35, 0.3, 0.25), grime * 0.85)
+    alb = lerp(alb, alb * 0.6, smooth(0.04, 0.0, t) * 0.7)
+    height = 0.25 * pattern + 0.1 * fib - 0.6 * peel + 0.5 * edge * (1 - peel)
+    save_pair(alb, height, name, 3.0)
+
+
+def wood_floor(name="wood_floor", seed=10, s=512):
+    """Old plank floor, 2 m x 2 m, planks along U."""
+    r = rng(seed)
+    rows = 8
+    ph = s // rows
+    alb = np.zeros((s, s, 3), np.float32)
+    height = np.zeros((s, s), np.float32)
+    grain = fbm(s, s, 2.2, seed + 1, ax=1.0, ay=0.06)
+    grain2 = fbm(s, s, 1.5, seed + 2, ax=1.5, ay=0.15)
+    low = fbm(s, s, 3.0, seed + 3)
+    xx = np.arange(s)[None, :].repeat(ph, 0)
+    for row in range(rows):
+        y0 = row * ph
+        cuts = sorted(r.choice(np.arange(40, s - 40), size=r.integers(1, 3), replace=False).tolist())
+        off = int(r.integers(0, s))
+        bounds = [0] + cuts + [s]
+        for i in range(len(bounds) - 1):
+            a, b = bounds[i], bounds[i + 1]
+            tone = r.uniform(0.75, 1.15)
+            hue = col(0.36, 0.22, 0.12) * tone
+            for x0 in range(a, b):
+                xs = (x0 + off) % s
+                alb[y0:y0 + ph, xs] = hue
+            # seam
+            xs = (a + off) % s
+            alb[y0:y0 + ph, xs] *= 0.25
+            height[y0:y0 + ph, xs] -= 0.8
+        alb[y0:y0 + 2, :] *= 0.22
+        height[y0:y0 + 2, :] -= 1.0
+    g = (0.75 + 0.45 * grain + 0.15 * grain2)
+    rings = 0.5 + 0.5 * np.sin(grain * 60.0)
+    alb *= g[..., None]
+    alb *= (0.9 + 0.15 * rings)[..., None]
+    alb *= (0.8 + 0.35 * low)[..., None]
+    # scratches
+    img = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(img)
+    for _ in range(60):
+        x, y = r.uniform(0, s, 2)
+        ang = r.normal(0, 0.25)
+        ln = r.uniform(10, 60)
+        d.line([(x, y), (x + math.cos(ang) * ln, y + math.sin(ang) * ln)], fill=int(r.uniform(60, 160)), width=1)
+    scr = np.asarray(img, np.float32) / 255.0
+    alb = lerp(alb, alb * 1.5 + 0.05, scr * 0.5)
+    # dust / dirt
+    inside, ring = stain_layer(s, s, seed + 5, 0.68)
+    alb = lerp(alb, alb * col(0.7, 0.68, 0.62) + 0.03, inside * 0.35)
+    height += 0.25 * grain + 0.1 * rings - scr * 0.3
+    save_pair(alb, height, name, 2.5)
+
+
+def wood_dark(name="wood_dark", seed=20, s=512):
+    grain = fbm(s, s, 2.0, seed, ax=0.05, ay=1.0)
+    fine = fbm(s, s, 1.0, seed + 1, ax=0.2, ay=1.0)
+    low = fbm(s, s, 3.0, seed + 2)
+    rings = 0.5 + 0.5 * np.sin(grain * 80.0 + fine * 4)
+    base = col(0.23, 0.13, 0.07)
+    alb = base * (0.7 + 0.5 * grain + 0.15 * rings)[..., None]
+    alb *= (0.85 + 0.3 * low)[..., None]
+    worn = smooth(0.7, 0.85, fbm(s, s, 2.5, seed + 3))
+    alb = lerp(alb, alb * 1.6, worn * 0.5)
+    height = 0.3 * grain + 0.15 * rings + 0.05 * fine
+    save_pair(alb, height, name, 2.0)
+
+
+def plank_rough(name="wood_rough", seed=30, s=512):
+    """Weathered grey planks running along V (vertical boards)."""
+    r = rng(seed)
+    cols_n = 6
+    pw = s // cols_n
+    grain = fbm(s, s, 2.0, seed + 1, ax=0.05, ay=1.0)
+    low = fbm(s, s, 3.0, seed + 2)
+    alb = np.zeros((s, s, 3), np.float32)
+    height = 0.3 * grain.copy()
+    for c in range(cols_n):
+        tone = r.uniform(0.75, 1.15)
+        alb[:, c * pw:(c + 1) * pw] = col(0.33, 0.29, 0.24) * tone
+        alb[:, c * pw:c * pw + 3] *= 0.25
+        height[:, c * pw:c * pw + 3] -= 1.0
+    alb *= (0.7 + 0.5 * grain)[..., None] * (0.85 + 0.3 * low)[..., None]
+    # nail heads
+    for c in range(cols_n):
+        for y in (40, s - 40):
+            cx = c * pw + pw // 2
+            yy, xx = np.ogrid[-4:5, -4:5]
+            m = (xx * xx + yy * yy) <= 9
+            alb[y - 4:y + 5, cx - 4:cx + 5][m] = col(0.15, 0.1, 0.08)
+    save_pair(alb, height, name, 2.5)
+
+
+def plaster(name="plaster", seed=40, s=512, base=(0.62, 0.6, 0.56)):
+    low = fbm(s, s, 3.0, seed)
+    mid = fbm(s, s, 2.0, seed + 1)
+    fine = fbm(s, s, 1.0, seed + 2)
+    alb = col(*base) * (0.82 + 0.2 * low + 0.08 * fine)[..., None]
+    # cracks from Worley cell borders, thinned by noise
+    f1, f2, _ = worley(s, s, 14, seed + 3)
+    edge = f2 - f1
+    crack_mask = smooth(0.55, 0.65, fbm(s, s, 2.0, seed + 4))
+    crack = smooth(0.035, 0.0, edge) * crack_mask
+    alb = lerp(alb, alb * 0.3, crack * 0.9)
+    inside, ring = stain_layer(s, s, seed + 5, 0.64)
+    alb = lerp(alb, alb * col(0.72, 0.62, 0.45), inside * 0.6)
+    alb = lerp(alb, alb * col(0.42, 0.33, 0.22), ring * 0.8)
+    mold = smooth(0.7, 0.8, fbm(s, s, 1.8, seed + 6)) * smooth(0.5, 0.7, low)
+    alb = lerp(alb, col(0.12, 0.14, 0.1), mold * 0.6)
+    height = 0.2 * mid + 0.1 * fine - crack * 0.8
+    save_pair(alb, height, name, 2.5)
+
+
+def tile_check(name="tile_check", seed=50, s=512):
+    n = 8
+    t = s // n
+    yy, xx = np.mgrid[0:s, 0:s]
+    ix, iy = xx // t, yy // t
+    checker = ((ix + iy) % 2).astype(np.float32)
+    r = rng(seed)
+    var = r.uniform(0.85, 1.1, (n, n))[iy, ix]
+    white = col(0.66, 0.63, 0.55)
+    black = col(0.09, 0.09, 0.085)
+    alb = lerp(white, black, checker) * var[..., None]
+    lx, ly = xx % t, yy % t
+    grout = ((lx < 3) | (ly < 3)).astype(np.float32)
+    dirt = fbm(s, s, 2.5, seed + 1)
+    alb = lerp(alb, col(0.22, 0.2, 0.17) * (0.6 + 0.6 * dirt)[..., None], grout)
+    alb *= (0.8 + 0.3 * dirt)[..., None]
+    inside, ring = stain_layer(s, s, seed + 2, 0.63)
+    alb = lerp(alb, alb * col(0.6, 0.5, 0.38), inside * 0.5)
+    # cracked tiles
+    f1, f2, _ = worley(s, s, 30, seed + 3)
+    crack = smooth(0.03, 0.0, f2 - f1) * smooth(0.6, 0.7, fbm(s, s, 2.0, seed + 4))
+    alb = lerp(alb, alb * 0.3, crack)
+    height = (1 - grout) * 0.6 + 0.05 * dirt - crack * 0.4
+    save_pair(alb, height, name, 3.0)
+
+
+def tile_white(name="tile_white", seed=60, s=512):
+    n = 8
+    t = s // n
+    yy, xx = np.mgrid[0:s, 0:s]
+    ix, iy = xx // t, yy // t
+    r = rng(seed)
+    var = r.uniform(0.9, 1.05, (n, n))[iy, ix]
+    alb = col(0.62, 0.66, 0.6) * var[..., None]
+    lx, ly = xx % t, yy % t
+    grout = ((lx < 3) | (ly < 3)).astype(np.float32)
+    dirt = fbm(s, s, 2.5, seed + 1)
+    alb = lerp(alb, col(0.25, 0.24, 0.2) * (0.6 + 0.6 * dirt)[..., None], grout)
+    # rust streaks running down
+    streak = fbm(s, s, 2.0, seed + 2, ax=0.08, ay=1.0)
+    rust = smooth(0.62, 0.8, streak) * smooth(0.3, 0.7, fbm(s, s, 3, seed + 3))
+    alb = lerp(alb, col(0.35, 0.2, 0.1), rust * 0.7)
+    alb *= (0.85 + 0.25 * dirt)[..., None]
+    height = (1 - grout) * 0.6
+    save_pair(alb, height, name, 3.0)
+
+
+def stone(name="stone", seed=70, s=512):
+    """Rough basement stone blocks."""
+    r = rng(seed)
+    alb = np.zeros((s, s, 3), np.float32)
+    height = np.zeros((s, s), np.float32)
+    y = 0
+    rows = []
+    while y < s:
+        hgt = int(r.integers(48, 80))
+        if s - (y + hgt) < 40:
+            hgt = s - y
+        rows.append((y, hgt))
+        y += hgt
+    for (y0, hgt) in rows:
+        x = int(r.integers(0, s))
+        total = 0
+        while total < s:
+            wdt = int(r.integers(70, 150))
+            if s - (total + wdt) < 50:
+                wdt = s - total
+            tone = r.uniform(0.7, 1.15)
+            c = col(0.36, 0.34, 0.3) * tone
+            for k in range(wdt):
+                xs = (x + total + k) % s
+                alb[y0:y0 + hgt, xs] = c
+                height[y0:y0 + hgt, xs] = 1.0
+            xs0 = (x + total) % s
+            alb[y0:y0 + hgt, xs0:xs0 + 4] = col(0.12, 0.11, 0.1)
+            height[y0:y0 + hgt, xs0:xs0 + 4] = 0.0
+            total += wdt
+        alb[y0:y0 + 4, :] = col(0.12, 0.11, 0.1)
+        height[y0:y0 + 4, :] = 0.0
+    rough = fbm(s, s, 1.6, seed + 1)
+    low = fbm(s, s, 2.8, seed + 2)
+    hb = Image.fromarray((height * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))
+    height = np.asarray(hb, np.float32) / 255.0
+    alb *= (0.7 + 0.5 * rough)[..., None] * (0.8 + 0.3 * low)[..., None]
+    damp = smooth(0.55, 0.75, fbm(s, s, 2.5, seed + 3))
+    alb = lerp(alb, alb * col(0.55, 0.6, 0.5), damp * 0.6)
+    height = height * 0.8 + 0.4 * rough
+    save_pair(alb, height, name, 4.0)
+
+
+def brick(name="brick", seed=80, s=512, soot=0.0):
+    r = rng(seed)
+    bw, bh, m = 112, 38, 6
+    alb = np.zeros((s, s, 3), np.float32)
+    height = np.zeros((s, s), np.float32)
+    rows = s // bh
+    bh = s // rows
+    for row in range(rows):
+        off = (bw // 2) * (row % 2)
+        for k in range(-1, s // bw + 2):
+            x0 = k * bw + off
+            tone = r.uniform(0.75, 1.15)
+            c = col(0.46, 0.2, 0.12) * tone * col(1.0, r.uniform(0.9, 1.1), 1.0)
+            xs = np.arange(x0 + m // 2, x0 + bw - m // 2) % s
+            alb[row * bh + m // 2: (row + 1) * bh - m // 2][:, xs] = c
+            height[row * bh + m // 2: (row + 1) * bh - m // 2][:, xs] = 1.0
+    mortar = height < 0.5
+    alb[mortar] = col(0.42, 0.4, 0.36)
+    rough = fbm(s, s, 1.4, seed + 1)
+    low = fbm(s, s, 2.8, seed + 2)
+    alb *= (0.75 + 0.45 * rough)[..., None] * (0.8 + 0.35 * low)[..., None]
+    if soot > 0:
+        sm = smooth(0.35, 0.8, fbm(s, s, 2.4, seed + 3))
+        alb = lerp(alb, alb * 0.15, sm * soot)
+    hb = Image.fromarray((height * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))
+    height = np.asarray(hb, np.float32) / 255.0 + 0.3 * rough
+    save_pair(alb, height, name, 3.0)
+
+
+def concrete(name="concrete", seed=90, s=512):
+    low = fbm(s, s, 3.0, seed)
+    mid = fbm(s, s, 2.0, seed + 1)
+    fine = fbm(s, s, 0.8, seed + 2)
+    alb = col(0.34, 0.33, 0.31) * (0.75 + 0.35 * low + 0.12 * fine)[..., None]
+    wet = smooth(0.6, 0.7, mid)
+    alb = lerp(alb, alb * 0.55, wet * 0.7)
+    f1, f2, _ = worley(s, s, 10, seed + 3)
+    crack = smooth(0.03, 0.0, f2 - f1) * smooth(0.55, 0.65, fbm(s, s, 2, seed + 4))
+    alb = lerp(alb, alb * 0.25, crack)
+    height = 0.15 * mid + 0.2 * fine - 0.6 * crack
+    save_pair(alb, height, name, 2.5)
+
+
+def roof_tile(name="roof_tile", seed=100, s=512):
+    """Clay roof tiles (genteng). Rows along U, slope down along V."""
+    r = rng(seed)
+    rows, cols_n = 8, 8
+    th, tw = s // rows, s // cols_n
+    yy, xx = np.mgrid[0:s, 0:s].astype(np.float32)
+    ly = (yy % th) / th
+    row_i = np.minimum((yy // th).astype(int), rows - 1)
+    lx = ((xx + (row_i % 2) * tw / 2) % tw) / tw
+    curve = np.sin(lx * math.pi)
+    tone = r.uniform(0.8, 1.15, (rows, cols_n + 1))
+    ci = (((xx + (row_i % 2) * tw / 2) % s) // tw).astype(int)
+    t = tone[row_i, ci]
+    alb = col(0.42, 0.19, 0.11) * t[..., None]
+    alb *= (0.55 + 0.45 * curve)[..., None]
+    alb *= (0.6 + 0.4 * smooth(0.0, 0.25, ly))[..., None]  # overlap shadow
+    moss = smooth(0.55, 0.75, fbm(s, s, 2.3, seed + 1))
+    alb = lerp(alb, col(0.12, 0.15, 0.07), moss * 0.75)
+    streak = fbm(s, s, 2.0, seed + 2, ax=0.1, ay=1)
+    alb *= (0.7 + 0.4 * streak)[..., None]
+    height = curve * 0.6 + smooth(0.0, 0.2, ly) * 0.5
+    save_pair(alb, height, name, 3.0)
+
+
+def ext_wall(name="ext_wall", seed=110, s=1024):
+    low = fbm(s, s, 3.0, seed)
+    fine = fbm(s, s, 1.0, seed + 1)
+    streak = fbm(s, s, 2.0, seed + 2, ax=0.06, ay=1.0)
+    alb = col(0.7, 0.69, 0.64) * (0.85 + 0.15 * low + 0.06 * fine)[..., None]
+    dirt = smooth(0.45, 0.85, streak) * (0.5 + 0.5 * low)
+    alb = lerp(alb, col(0.2, 0.2, 0.18), dirt * 0.65)
+    # exposed brick where plaster fell off
+    peel_n = fbm(s, s, 3.4, seed + 3)
+    peel = smooth(0.80, 0.805, peel_n)
+    yy, xx = np.mgrid[0:s, 0:s]
+    bh, bw = 30, 90
+    row = yy // bh
+    brick_m = ((yy % bh) > 4) & (((xx + (row % 2) * bw // 2) % bw) > 5)
+    bcol = np.where(brick_m[..., None], col(0.42, 0.2, 0.13), col(0.4, 0.38, 0.33))
+    bcol = bcol * (0.75 + 0.4 * fine)[..., None]
+    alb = lerp(alb, bcol, peel)
+    moss = smooth(0.62, 0.8, fbm(s, s, 2.2, seed + 4)) * smooth(0.5, 0.8, low)
+    alb = lerp(alb, col(0.13, 0.17, 0.08), moss * 0.7)
+    height = 0.1 * fine + 0.1 * low - 0.5 * peel + peel * brick_m * 0.3
+    save_pair(alb, height, name, 3.0)
+
+
+def ground(name="ground", seed=120, s=512):
+    low = fbm(s, s, 3.0, seed)
+    mid = fbm(s, s, 2.0, seed + 1)
+    fine = fbm(s, s, 0.9, seed + 2)
+    mud = col(0.27, 0.21, 0.15) * (0.7 + 0.5 * mid)[..., None]
+    grass_m = smooth(0.45, 0.6, low) * smooth(0.3, 0.7, fine)
+    grass = col(0.15, 0.2, 0.09) * (0.6 + 0.7 * fine)[..., None]
+    alb = lerp(mud, grass, grass_m)
+    puddle = smooth(0.7, 0.72, fbm(s, s, 3.2, seed + 3))
+    alb = lerp(alb, col(0.06, 0.065, 0.07), puddle * 0.8)
+    height = 0.3 * mid + 0.3 * fine * grass_m - 0.4 * puddle
+    save_pair(alb, height, name, 3.0)
+
+
+def fabric(name="fabric", seed=130, s=512):
+    yy, xx = np.mgrid[0:s, 0:s].astype(np.float32)
+    weave = 0.5 + 0.25 * np.sin(xx * math.pi / 2) * np.sin(yy * math.pi / 2)
+    low = fbm(s, s, 3.0, seed)
+    alb = col(0.75, 0.73, 0.7) * (0.8 + 0.2 * weave)[..., None] * (0.8 + 0.3 * low)[..., None]
+    inside, ring = stain_layer(s, s, seed + 1, 0.66)
+    alb = lerp(alb, alb * col(0.7, 0.62, 0.5), inside * 0.6)
+    alb = lerp(alb, alb * col(0.5, 0.42, 0.33), ring * 0.6)
+    height = weave * 0.3 + 0.1 * low
+    save_pair(alb, height, name, 1.5)
+
+
+def metal_rust(name="metal_rust", seed=140, s=512):
+    low = fbm(s, s, 3.0, seed)
+    mid = fbm(s, s, 1.8, seed + 1)
+    fine = fbm(s, s, 0.8, seed + 2)
+    iron = col(0.16, 0.16, 0.17) * (0.8 + 0.3 * fine)[..., None]
+    rust_m = smooth(0.45, 0.65, mid * 0.6 + low * 0.4)
+    rust = lerp(col(0.35, 0.15, 0.06), col(0.5, 0.28, 0.1), fine)
+    alb = lerp(iron, rust, rust_m)
+    height = 0.4 * rust_m * fine + 0.1 * mid
+    save_pair(alb, height, name, 3.0)
+
+
+def paper():
+    w, h = 768, 1024
+    s_low = fbm(h, w, 3.0, 150)
+    fib = fbm(h, w, 1.0, 151)
+    alb = col(0.86, 0.8, 0.66) * (0.85 + 0.15 * s_low + 0.05 * fib)[..., None]
+    inside, ring = stain_layer(h, w, 152, 0.7)
+    alb = lerp(alb, alb * col(0.85, 0.75, 0.6), inside * 0.6)
+    alb = lerp(alb, alb * col(0.55, 0.45, 0.32), ring * 0.7)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ex = np.minimum(xx, w - 1 - xx) / w
+    ey = np.minimum(yy, h - 1 - yy) / h
+    edge = np.minimum(ex, ey)
+    burn_n = fbm(h, w, 2.0, 153)
+    burn = smooth(0.06, 0.0, edge - 0.05 * burn_n)
+    alb = lerp(alb, alb * col(0.4, 0.28, 0.16), burn)
+    alpha = smooth(0.004, 0.012, edge - 0.012 * burn_n)
+    rgba = np.concatenate([np.clip(alb, 0, 1), alpha[..., None]], -1)
+    Image.fromarray((rgba * 255).astype(np.uint8), "RGBA").save(os.path.join(TEX, "paper.png"), optimize=True)
+    print("   paper")
+
+
+def soft_dot():
+    s = 64
+    yy, xx = np.mgrid[0:s, 0:s].astype(np.float32)
+    r = np.sqrt((xx - s / 2 + 0.5) ** 2 + (yy - s / 2 + 0.5) ** 2) / (s / 2)
+    a = np.clip(1 - r, 0, 1) ** 2
+    rgba = np.stack([np.ones_like(a), np.ones_like(a), np.ones_like(a), a], -1)
+    Image.fromarray((rgba * 255).astype(np.uint8), "RGBA").save(os.path.join(TEX, "soft_dot.png"))
+    print("   soft_dot")
+
+
+# ---------------------------------------------------------------- paintings
+def painting_family():
+    w, h = 320, 400
+    S = 3
+    img = Image.new("RGB", (w * S, h * S), (40, 28, 18))
+    d = ImageDraw.Draw(img)
+    # background gradient
+    for y in range(h * S):
+        t = y / (h * S)
+        c = (int(48 - 20 * t), int(34 - 14 * t), int(22 - 10 * t))
+        d.line([(0, y), (w * S, y)], fill=c)
+    figs = [(0.3, 0.42, 1.0, False), (0.7, 0.42, 1.0, True), (0.5, 0.6, 0.7, False)]
+    for fx, fy, sc, scratched in figs:
+        cx, cy = fx * w * S, fy * h * S
+        hr = 32 * sc * S
+        # body
+        d.polygon([(cx - 70 * sc * S, h * S), (cx + 70 * sc * S, h * S),
+                   (cx + 40 * sc * S, cy + hr * 1.2), (cx - 40 * sc * S, cy + hr * 1.2)], fill=(22, 16, 12))
+        # head
+        d.ellipse([cx - hr * 0.8, cy - hr, cx + hr * 0.8, cy + hr], fill=(168, 150, 120))
+        # eyes
+        for ex in (-0.3, 0.3):
+            d.ellipse([cx + ex * hr - 5 * S, cy - 0.15 * hr - 4 * S, cx + ex * hr + 5 * S, cy - 0.15 * hr + 4 * S], fill=(25, 18, 14))
+        d.line([(cx - 0.25 * hr, cy + 0.45 * hr), (cx + 0.25 * hr, cy + 0.45 * hr)], fill=(80, 50, 40), width=2 * S)
+        if scratched:
+            rr = rng(int(cx))
+            for _ in range(40):
+                x0 = cx + rr.uniform(-hr, hr)
+                y0 = cy + rr.uniform(-hr, hr)
+                d.line([(x0, y0), (x0 + rr.uniform(-40, 40) * S, y0 + rr.uniform(-30, 30) * S)], fill=(210, 200, 180), width=S)
+    img = img.resize((w, h), Image.LANCZOS)
+    arr = np.asarray(img, np.float32) / 255.0
+    f1, f2, _ = worley(h, w, 60, 160)
+    craq = smooth(0.04, 0.0, f2 - f1)
+    arr = lerp(arr, arr * 0.4, craq * 0.6)
+    arr *= (0.8 + 0.3 * fbm(h, w, 2.5, 161))[..., None]
+    save_rgb(arr, "painting_family.png")
+    print("   painting_family")
+
+
+def painting_woman():
+    w, h = 300, 420
+    S = 3
+    img = Image.new("RGB", (w * S, h * S), (20, 22, 24))
+    d = ImageDraw.Draw(img)
+    for y in range(h * S):
+        t = y / (h * S)
+        d.line([(0, y), (w * S, y)], fill=(int(30 - 15 * t), int(34 - 16 * t), int(38 - 18 * t)))
+    cx, cy = w * S / 2, h * S * 0.33
+    # white dress
+    d.polygon([(cx - 120 * S, h * S), (cx + 120 * S, h * S), (cx + 45 * S, cy + 70 * S), (cx - 45 * S, cy + 70 * S)], fill=(190, 188, 178))
+    # pale face
+    d.ellipse([cx - 34 * S, cy - 44 * S, cx + 34 * S, cy + 44 * S], fill=(200, 196, 185))
+    # hair falling over the face
+    rr = rng(7)
+    for _ in range(260):
+        x0 = cx + rr.normal(0, 30) * S
+        d.line([(x0, cy - 60 * S), (x0 + rr.normal(0, 12) * S, cy + rr.uniform(60, 250) * S)], fill=(8, 8, 9), width=S * 2)
+    # one visible eye between strands
+    d.ellipse([cx + 6 * S, cy - 10 * S, cx + 20 * S, cy - 2 * S], fill=(230, 225, 215))
+    d.ellipse([cx + 11 * S, cy - 9 * S, cx + 16 * S, cy - 3 * S], fill=(10, 8, 8))
+    img = img.resize((w, h), Image.LANCZOS)
+    arr = np.asarray(img, np.float32) / 255.0
+    f1, f2, _ = worley(h, w, 70, 170)
+    arr = lerp(arr, arr * 0.45, smooth(0.04, 0.0, f2 - f1) * 0.6)
+    arr *= (0.75 + 0.35 * fbm(h, w, 2.5, 171))[..., None]
+    save_rgb(arr, "painting_woman.png")
+    print("   painting_woman")
+
+
+# ---------------------------------------------------------------- icons
+def icon_canvas(s=256, S=4):
+    img = Image.new("RGBA", (s * S, s * S), (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img), S
+
+
+def icon_save(img, name, s=256):
+    img = img.resize((s, s), Image.LANCZOS)
+    img.save(os.path.join(ICONS, name + ".png"), optimize=True)
+    print("   icon", name)
+
+
+def flower(d, cx, cy, r, petals, petal_col, center_col, S, long_petal=False, rot=0.0):
+    for i in range(petals):
+        a = rot + i * 2 * math.pi / petals
+        if long_petal:
+            pts = []
+            for t in np.linspace(0, 1, 12):
+                ww = math.sin(t * math.pi) * r * 0.28
+                px = cx + math.cos(a) * r * 1.5 * t - math.sin(a) * ww
+                py = cy + math.sin(a) * r * 1.5 * t + math.cos(a) * ww
+                pts.append((px, py))
+            for t in np.linspace(1, 0, 12):
+                ww = math.sin(t * math.pi) * r * 0.28
+                px = cx + math.cos(a) * r * 1.5 * t + math.sin(a) * ww
+                py = cy + math.sin(a) * r * 1.5 * t - math.cos(a) * ww
+                pts.append((px, py))
+            d.polygon(pts, fill=petal_col)
+        else:
+            px, py = cx + math.cos(a) * r * 0.55, cy + math.sin(a) * r * 0.55
+            d.ellipse([px - r * 0.5, py - r * 0.5, px + r * 0.5, py + r * 0.5], fill=petal_col)
+    d.ellipse([cx - r * 0.25, cy - r * 0.25, cx + r * 0.25, cy + r * 0.25], fill=center_col)
+
+
+def key_icon(name, metal, petal_col, center_col, petals, long_petal=False, big=False):
+    img, d, S = icon_canvas()
+    s = 256 * S
+    cx, cy = 0.3 * s, 0.38 * s
+    R = 0.17 * s if not big else 0.2 * s
+    d.ellipse([cx - R, cy - R, cx + R, cy + R], fill=metal)
+    d.ellipse([cx - R * 0.55, cy - R * 0.55, cx + R * 0.55, cy + R * 0.55], fill=(0, 0, 0, 0))
+    # shaft to bottom-right
+    w = 0.045 * s if not big else 0.06 * s
+    x1, y1 = cx + R * 0.7, cy + R * 0.7
+    x2, y2 = 0.82 * s, 0.86 * s
+    ang = math.atan2(y2 - y1, x2 - x1)
+    nx, ny = -math.sin(ang) * w, math.cos(ang) * w
+    d.polygon([(x1 + nx, y1 + ny), (x2 + nx, y2 + ny), (x2 - nx, y2 - ny), (x1 - nx, y1 - ny)], fill=metal)
+    # bit teeth
+    for k, ln in ((0.0, 0.11), (0.09, 0.07)):
+        bx = x2 - math.cos(ang) * k * s
+        by = y2 - math.sin(ang) * k * s
+        tx, ty = math.cos(ang + math.pi / 2), math.sin(ang + math.pi / 2)
+        pts = [(bx, by), (bx + tx * ln * s, by + ty * ln * s),
+               (bx + tx * ln * s - math.cos(ang) * 0.05 * s, by + ty * ln * s - math.sin(ang) * 0.05 * s),
+               (bx - math.cos(ang) * 0.05 * s, by - math.sin(ang) * 0.05 * s)]
+        d.polygon(pts, fill=metal)
+    if petals:
+        flower(d, cx, cy, R * 0.55, petals, petal_col, center_col, S, long_petal)
+    icon_save(img, name)
+
+
+def camera_icon():
+    img, d, S = icon_canvas()
+    s = 256 * S
+    d.rounded_rectangle([0.12 * s, 0.32 * s, 0.7 * s, 0.7 * s], radius=0.06 * s, fill=(38, 38, 42))
+    d.polygon([(0.7 * s, 0.42 * s), (0.9 * s, 0.32 * s), (0.9 * s, 0.7 * s), (0.7 * s, 0.6 * s)], fill=(30, 30, 34))
+    d.ellipse([0.73 * s, 0.4 * s, 0.87 * s, 0.62 * s], fill=(20, 40, 30))
+    d.ellipse([0.77 * s, 0.45 * s, 0.83 * s, 0.57 * s], fill=(60, 140, 90))
+    d.rectangle([0.2 * s, 0.24 * s, 0.4 * s, 0.32 * s], fill=(50, 50, 55))
+    d.ellipse([0.18 * s, 0.38 * s, 0.24 * s, 0.44 * s], fill=(200, 30, 30))
+    icon_save(img, "camera")
+
+
+def battery_icon():
+    img, d, S = icon_canvas()
+    s = 256 * S
+    d.rounded_rectangle([0.36 * s, 0.18 * s, 0.64 * s, 0.86 * s], radius=0.04 * s, fill=(30, 30, 30))
+    d.rectangle([0.44 * s, 0.12 * s, 0.56 * s, 0.18 * s], fill=(160, 160, 160))
+    d.rectangle([0.36 * s, 0.18 * s, 0.64 * s, 0.4 * s], fill=(200, 160, 40))
+    d.rectangle([0.47 * s, 0.24 * s, 0.53 * s, 0.34 * s], fill=(30, 30, 30))
+    d.rectangle([0.44 * s, 0.27 * s, 0.56 * s, 0.31 * s], fill=(30, 30, 30))
+    icon_save(img, "battery")
+
+
+def crank_icon():
+    img, d, S = icon_canvas()
+    s = 256 * S
+    m = (90, 80, 70)
+    d.line([(0.2 * s, 0.8 * s), (0.62 * s, 0.38 * s)], fill=m, width=int(0.07 * s))
+    d.line([(0.62 * s, 0.38 * s), (0.82 * s, 0.58 * s)], fill=m, width=int(0.07 * s))
+    d.rounded_rectangle([0.74 * s, 0.52 * s, 0.92 * s, 0.76 * s], radius=0.03 * s, fill=(70, 40, 25))
+    d.rectangle([0.12 * s, 0.74 * s, 0.26 * s, 0.88 * s], fill=m)
+    icon_save(img, "crank")
+
+
+def bedong_icon():
+    img, d, S = icon_canvas()
+    s = 256 * S
+    d.ellipse([0.2 * s, 0.3 * s, 0.8 * s, 0.75 * s], fill=(205, 196, 176))
+    for k in range(5):
+        y = 0.36 * s + k * 0.07 * s
+        d.arc([0.22 * s, y - 0.1 * s, 0.78 * s, y + 0.12 * s], 200, 340, fill=(120, 90, 60), width=int(0.012 * s))
+    d.ellipse([0.26 * s, 0.34 * s, 0.42 * s, 0.5 * s], fill=(150, 120, 100))
+    d.ellipse([0.29 * s, 0.37 * s, 0.39 * s, 0.47 * s], fill=(60, 40, 35))
+    icon_save(img, "bedong")
+
+
+def note_icon():
+    img, d, S = icon_canvas()
+    s = 256 * S
+    d.polygon([(0.24 * s, 0.14 * s), (0.7 * s, 0.12 * s), (0.78 * s, 0.86 * s), (0.28 * s, 0.88 * s)], fill=(214, 200, 166))
+    for k in range(8):
+        y = 0.24 * s + k * 0.075 * s
+        d.line([(0.32 * s, y), (0.68 * s + k * 0.008 * s, y)], fill=(90, 70, 50), width=int(0.01 * s))
+    icon_save(img, "note")
+
+
+def launcher_icons():
+    def draw(s, pad):
+        S = 4
+        img = Image.new("RGBA", (s * S, s * S), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        z = s * S
+        cx = z / 2
+        # dress
+        d.polygon([(cx - z * 0.26, z * (0.98 - pad)), (cx + z * 0.26, z * (0.98 - pad)), (cx + z * 0.09, z * 0.5), (cx - z * 0.09, z * 0.5)], fill=(205, 205, 195, 255))
+        # face
+        d.ellipse([cx - z * 0.085, z * 0.3, cx + z * 0.085, z * 0.5], fill=(215, 210, 200, 255))
+        rr = rng(3)
+        for _ in range(120):
+            x0 = cx + rr.normal(0, z * 0.05)
+            d.line([(x0, z * 0.26), (x0 + rr.normal(0, z * 0.02), z * rr.uniform(0.45, 0.82))], fill=(6, 6, 8, 255), width=max(1, int(z * 0.006)))
+        d.ellipse([cx + z * 0.015, z * 0.38, cx + z * 0.045, z * 0.4], fill=(190, 20, 20, 255))
+        return img.resize((s, s), Image.LANCZOS)
+
+    bg = Image.new("RGBA", (192, 192), (10, 10, 14, 255))
+    fg = draw(192, 0.05)
+    bg.alpha_composite(fg)
+    bg.save(os.path.join(TEX, "icon_192.png"))
+    big_bg = Image.new("RGBA", (432, 432), (10, 10, 14, 255))
+    big_bg.save(os.path.join(TEX, "icon_bg_432.png"))
+    draw(432, 0.2).save(os.path.join(TEX, "icon_fg_432.png"))
+    print("   launcher icons")
+
+
+def main():
+    print("textures ->", TEX)
+    wallpaper("wallpaper_green", col(0.36, 0.42, 0.36), col(0.25, 0.31, 0.27), 1)
+    wallpaper("wallpaper_red", col(0.40, 0.17, 0.15), col(0.28, 0.1, 0.09), 2)
+    wallpaper("wallpaper_cream", col(0.58, 0.52, 0.40), col(0.47, 0.41, 0.31), 3)
+    wood_floor()
+    wood_dark()
+    plank_rough()
+    plaster()
+    tile_check()
+    tile_white()
+    stone()
+    brick("brick", 80, soot=0.0)
+    brick("brick_soot", 81, soot=0.85)
+    concrete()
+    roof_tile()
+    ext_wall()
+    ground()
+    fabric()
+    metal_rust()
+    paper()
+    soft_dot()
+    painting_family()
+    painting_woman()
+    key_icon("key_melati", (180, 170, 150, 255), (245, 245, 235, 255), (230, 215, 120, 255), 5)
+    key_icon("key_kamboja", (175, 150, 110, 255), (240, 225, 205, 255), (230, 180, 60, 255), 5)
+    key_icon("key_kenanga", (150, 160, 120, 255), (215, 215, 110, 255), (140, 120, 40, 255), 6, long_petal=True)
+    key_icon("key_tungku", (120, 112, 104, 255), (0, 0, 0, 0), (0, 0, 0, 0), 0, big=True)
+    camera_icon()
+    battery_icon()
+    crank_icon()
+    bedong_icon()
+    note_icon()
+    launcher_icons()
+
+
+if __name__ == "__main__":
+    main()

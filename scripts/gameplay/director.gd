@@ -1,0 +1,563 @@
+class_name Director
+extends Node
+## Pacing: ambience layers, tension and chase music, heartbeat, lightning,
+## scripted scares tied to triggers and pickups, prop animation, the finale
+## and the endings.
+
+var world: Node
+var player: Player
+var ghost: Ghost
+var hud: HUD
+var fear := 0.0
+var _beat_t := 0.0
+var _chase_music := false
+var _chase_end_t := 0.0
+var _event_t := 30.0
+var _lightning_t := 6.0
+var _flash := 0.0
+var _flash_seq: Array = []
+var _thunder_t := -1.0
+var _thunder_vol := 0.0
+var _t := 0.0
+var _hall_watch := 0.0
+var _window_watch := true
+var _seen_stinger_t := 0.0
+var _was_on_screen := false
+var _mannequin_turned := false
+var _rock := {}
+var _music_box: AudioStreamPlayer3D
+var _clock: AudioStreamPlayer3D
+var _fire_snd: AudioStreamPlayer3D
+var _finale_running := false
+var _outside := true
+var _floor := ""
+var _ending_started := false
+
+
+func setup(w: Node) -> void:
+	world = w
+	player = w.player
+	ghost = w.ghost
+	hud = w.hud
+
+
+func start() -> void:
+	Audio.music("", 0.0, 1.0)
+	# clock in the foyer
+	for d in HouseData.PROPS["foyer"]:
+		if d["t"] == "clock":
+			_clock = Audio.play_3d("clock_tick", Vector3(d["p"][0], 1.4, d["p"][1]), -14.0, world, 1.5, 9.0)
+	if not Game.flag("entered"):
+		Game.subtitle.emit("Raka: Laras... kamu masih di dalam?", 4.0)
+		hud.hint("Geser sisi kiri layar untuk berjalan, sisi kanan untuk melihat." if player.use_touch else "WASD untuk berjalan, mouse untuk melihat. E untuk berinteraksi.", 6.0)
+	else:
+		hud.hint("Permainan dilanjutkan.", 2.5)
+	Game.objective_changed.emit(Game.objective())
+	if Game.flag("finale_done"):
+		world._set_kiln_burning(true)
+		_start_fire_sound()
+
+
+# ---------------------------------------------------------------- per frame
+func _process(delta: float) -> void:
+	if world == null or not world.built:
+		return
+	_t += delta
+	Game.state["time"] = float(Game.state.get("time", 0.0)) + delta
+	_update_fear(delta)
+	_update_music(delta)
+	_update_lightning(delta)
+	_update_props(delta)
+	_update_watchers(delta)
+	_update_floor_ambience()
+	if not _outside:
+		_event_t -= delta
+		if _event_t <= 0.0:
+			_event_t = randf_range(22.0, 55.0)
+			_random_event()
+
+
+func _update_fear(delta: float) -> void:
+	var target := 0.0
+	if ghost.visible and (ghost.active or ghost.state == Ghost.S.SCRIPTED):
+		var d := ghost.distance_to_player()
+		target = clampf(1.0 - (d - 2.0) / 14.0, 0.0, 1.0) * 0.8
+		if ghost.on_screen:
+			target = maxf(target, 0.55 + 0.4 * clampf(1.0 - d / 12.0, 0.0, 1.0))
+	if ghost.state == Ghost.S.CHASE:
+		target = maxf(target, 0.75)
+	if ghost.is_checking_player_spot():
+		target = 1.0
+	if player.is_wounded():
+		target = maxf(target, 0.25)
+	fear = lerpf(fear, target, 1.0 - exp(-(3.0 if target > fear else 0.6) * delta))
+	player.fear = fear
+	hud.set_fear(fear)
+	# heartbeat
+	if fear > 0.18:
+		_beat_t -= delta
+		if _beat_t <= 0.0:
+			_beat_t = lerpf(1.05, 0.42, fear)
+			Audio.play("heartbeat", lerpf(-16.0, -3.0, fear), "UI", 1.0 + fear * 0.1)
+	# first time she is on screen up close: stinger
+	_seen_stinger_t -= delta
+	if ghost.on_screen and not _was_on_screen and _seen_stinger_t <= 0.0 and ghost.state != Ghost.S.KILL:
+		var d2 := ghost.distance_to_player()
+		if d2 < 16.0:
+			Audio.play("stinger_violin" if d2 > 6.0 else "stinger_hit", -4.0, "Music")
+			_seen_stinger_t = 25.0
+			player.shake(0.25)
+	_was_on_screen = ghost.on_screen
+	Audio.layer("breath", "breath_heavy", lerpf(-40.0, -10.0, clampf((fear - 0.5) * 2.0, 0.0, 1.0)) if fear > 0.5 or player.exhausted else -60.0, 0.8, "Voice")
+
+
+func _update_music(delta: float) -> void:
+	var chasing := ghost.state == Ghost.S.CHASE or ghost.state == Ghost.S.KILL
+	if chasing:
+		_chase_end_t = 4.0
+		if not _chase_music:
+			_chase_music = true
+			Audio.layer("chase", "chase_loop", -3.0, 0.4, "Music")
+			Audio.layer("tension", "", -60.0, 1.0, "Music")
+	else:
+		_chase_end_t -= delta
+		if _chase_music and _chase_end_t <= 0.0:
+			_chase_music = false
+			Audio.layer("chase", "", -60.0, 3.5, "Music")
+	if not _chase_music:
+		var near := ghost.active and ghost.visible and ghost.distance_to_player() < 16.0
+		var tv := lerpf(-26.0, -9.0, clampf(1.0 - ghost.distance_to_player() / 16.0, 0.0, 1.0)) if near else -60.0
+		Audio.layer("tension", "tension_loop", tv, 2.5, "Music")
+
+
+func _update_floor_ambience() -> void:
+	var out: bool = world.outside
+	var f: String = world.player_floor
+	if out == _outside and f == _floor:
+		return
+	_outside = out
+	_floor = f
+	if out:
+		Audio.layer("rain", "rain_outside", -4.0, 1.5)
+		Audio.layer("house", "amb_house", -60.0, 1.5)
+		Audio.layer("base", "amb_basement", -60.0, 1.5)
+		Audio.layer("roof", "rain_inside", -60.0, 1.5)
+	else:
+		Audio.layer("rain", "rain_outside", -60.0 if f == "B" else -24.0, 1.5)
+		Audio.layer("house", "amb_house", -60.0 if f == "B" else -7.0, 2.0)
+		Audio.layer("base", "amb_basement", -5.0 if f == "B" else -60.0, 2.0)
+		var roof := -9.0 if (f == "L2" or f == "AT") else (-16.0 if f == "L1" else -60.0)
+		Audio.layer("roof", "rain_inside", roof, 2.0)
+
+
+func on_outside_changed(out: bool) -> void:
+	_floor = "?"
+	_update_floor_ambience()
+
+
+# ---------------------------------------------------------------- lightning
+func _update_lightning(delta: float) -> void:
+	_lightning_t -= delta
+	if _lightning_t <= 0.0:
+		_lightning_t = randf_range(18.0, 45.0)
+		strike(randf_range(0.5, 1.0))
+	if not _flash_seq.is_empty():
+		var e: Array = _flash_seq[0]
+		e[0] -= delta
+		if e[0] <= 0.0:
+			_flash = maxf(_flash, e[1])
+			_flash_seq.pop_front()
+	if _flash > 0.001:
+		_flash = maxf(0.0, _flash - delta * 3.2)
+		world.flash(_flash)
+	if _thunder_t > 0.0:
+		_thunder_t -= delta
+		if _thunder_t <= 0.0:
+			var muffled: bool = not world.outside
+			Audio.play("thunder%d" % (randi() % 2 + 1), _thunder_vol - (6.0 if muffled else 0.0), "Ambience", randf_range(0.9, 1.05))
+
+
+func strike(power := 1.0) -> void:
+	_flash_seq = [[0.0, power], [0.12, power * 0.4], [0.2, power * 0.9]]
+	_thunder_t = randf_range(0.3, 2.2)
+	_thunder_vol = lerpf(-8.0, 0.0, power)
+	if world.outside or randf() < 0.3:
+		Audio.play("wind_gust", -12.0, "Ambience")
+
+
+# ---------------------------------------------------------------- props
+func _update_props(delta: float) -> void:
+	var dyn: Dictionary = world.dyn
+	for key in dyn.keys():
+		var n: Node3D = dyn[key]
+		if not is_instance_valid(n) or not n.is_visible_in_tree():
+			continue
+		var pv := n.get_node_or_null("Pivot") as Node3D
+		if pv:
+			var amp := 0.02
+			if key.begins_with("swing_bulb"):
+				amp = 0.12
+			elif key == "chandelier":
+				amp = 0.015 + 0.05 * float(_rock.get("chandelier", 0.0))
+			pv.rotation.x = sin(_t * 0.9 + n.get_instance_id() % 5) * amp
+			pv.rotation.z = sin(_t * 0.67 + 1.3) * amp * 0.7
+		var rk := n.get_node_or_null("Rock") as Node3D
+		if rk:
+			var k: float = _rock.get(key, 0.0)
+			rk.rotation.x = sin(_t * 1.6) * 0.16 * k
+			rk.position.y = 0.0
+	_rock["chandelier"] = maxf(0.0, float(_rock.get("chandelier", 0.0)) - delta * 0.1)
+
+
+func _update_watchers(delta: float) -> void:
+	# The figure in the lit window, when you first look at the house.
+	if _window_watch and not Game.flag("entered"):
+		var wp := Vector3(-8.0, 5.0, 11.2)
+		if player.global_position.distance_to(wp) < 26.0 and player.cam.is_position_in_frustum(wp):
+			var to := (wp - player.cam.global_position).normalized()
+			if -player.cam.global_transform.basis.z.dot(to) > 0.93:
+				_window_watch = false
+				_window_figure()
+	# Hall apparition: wait until the player looks west down the hallway.
+	if _hall_watch > 0.0:
+		_hall_watch -= delta
+		var hp := Vector3(-14.2, 1.3, 1.5)
+		if player.cam.is_position_in_frustum(hp) and player.global_position.distance_to(hp) > 7.0:
+			var q := PhysicsRayQueryParameters3D.create(player.cam.global_position, hp, 1 | 2)
+			if world.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				_hall_watch = 0.0
+				ghost.appear_at(Vector3(-14.2, 0.0, 1.5), player.global_position, 2.6, 7.0)
+				var lamp: FlickerLight = world.light_by_name.get("hall1_lamp_a")
+				if lamp:
+					lamp.flicker_burst(2.4)
+				Game.set_flag("hall_apparition")
+	# The mannequin turns while you are not looking.
+	if Game.flag("ghost_active") and not _mannequin_turned:
+		var m: Node3D = world.dyn.get("mannequin")
+		if m and is_instance_valid(m) and m.is_visible_in_tree():
+			var mp := m.global_position + Vector3(0, 1.2, 0)
+			if player.global_position.distance_to(mp) < 8.0 and not player.cam.is_position_in_frustum(mp):
+				var turn := m.get_node("Turn") as Node3D
+				var to2 := player.global_position - m.global_position
+				turn.global_rotation.y = atan2(to2.x, to2.z)
+				_mannequin_turned = true
+
+
+func _window_figure() -> void:
+	var mat := Mats.get_mat("glass_lit") as ShaderMaterial
+	strike(1.0)
+	mat.set_shader_parameter("figure", 1.0)
+	Audio.play("stinger_swell", -6.0, "Music")
+	await get_tree().create_timer(1.6).timeout
+	strike(0.7)
+	await get_tree().create_timer(0.15).timeout
+	mat.set_shader_parameter("figure", 0.0)
+	mat.set_shader_parameter("glow", 0.0)
+	await get_tree().create_timer(2.0).timeout
+	Game.subtitle.emit("Raka: ...Laras? Itu kamu?", 3.0)
+
+
+func _random_event() -> void:
+	if ghost.state == Ghost.S.CHASE or player.is_hiding:
+		return
+	var p := player.global_position
+	var roll := randi() % 7
+	match roll:
+		0:
+			var off := Vector3(randf_range(-6, 6), 1.0, randf_range(-6, 6))
+			Audio.play_3d("creak%d" % (randi() % 3 + 1), p + off, -6.0)
+		1:
+			if world.player_floor == "L1" or world.player_floor == "L2":
+				Audio.play("footsteps_above", -10.0, "Far")
+		2:
+			Audio.play("knock_distant", -10.0, "Far")
+		3:
+			if world.player_floor == "B":
+				Audio.play_3d("drip%d" % (randi() % 2 + 1), p + Vector3(randf_range(-3, 3), 2.5, randf_range(-3, 3)), -8.0)
+			else:
+				Audio.play_3d("scratch", p + Vector3(randf_range(-4, 4), 1.0, randf_range(-4, 4)), -12.0)
+		4:
+			for l in world.lights:
+				if is_instance_valid(l) and not l.culled and l.mode == "broken" and l.global_position.distance_to(p) < 10.0:
+					l.flicker_burst(randf_range(0.6, 1.6))
+					break
+		5:
+			_creepy_door(p)
+		6:
+			strike(randf_range(0.6, 1.0))
+
+
+## A nearby unlocked door the player is not looking at swings open slowly.
+func _creepy_door(p: Vector3) -> void:
+	for dn in world.door_list():
+		var d: Door = dn
+		if d.lock != "" or not d.is_closed():
+			continue
+		var dist := d.global_position.distance_to(p)
+		if dist < 3.0 or dist > 10.0:
+			continue
+		if absf(d.global_position.y - p.y) > 1.5:
+			continue
+		if player.cam.is_position_in_frustum(d.global_position + Vector3(0, 1, 0)):
+			continue
+		d.open_from(d.global_position + d.global_transform.basis.z * (1.0 if randf() < 0.5 else -1.0), false, true)
+		d.speed = 0.5
+		Audio.play_3d("creak%d" % (randi() % 3 + 1), d.global_position + Vector3(0, 1.2, 0), -2.0)
+		return
+
+
+# ---------------------------------------------------------------- triggers
+func on_trigger(id: String) -> void:
+	var key := "trig_" + id
+	match id:
+		"enter_foyer":
+			if Game.flag("entered"):
+				return
+			Game.set_flag("entered")
+			await get_tree().create_timer(1.4).timeout
+			var front: Door = world.doors["front"]
+			front.close(true)
+			front.lock_with("front")
+			strike(1.0)
+			player.shake(0.5)
+			Audio.play("stinger_hit", -6.0, "Music")
+			await get_tree().create_timer(1.6).timeout
+			Game.subtitle.emit("Raka: Hei! Siapa di situ?! Pintunya... terkunci.", 3.5)
+			autosave()
+			await get_tree().create_timer(3.0).timeout
+			hud.hint("Ada sesuatu di dekat lingkaran lilin. Arahkan titik tengah layar ke benda untuk berinteraksi.", 5.0)
+		"hall1":
+			if Game.flag(key) or not Game.has_item("camera"):
+				return
+			Game.set_flag(key)
+			_hall_watch = 25.0
+		"library":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			await get_tree().create_timer(2.5).timeout
+			_drop_books()
+		"stairs_top":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			Audio.play("footsteps_above", -4.0, "Far")
+			await get_tree().create_timer(2.5).timeout
+			var dd: Door = world.doors.get("darsono")
+			if dd and dd.is_closed() and dd.lock == "":
+				dd.open_from(dd.global_position + Vector3(0, 0, -1), true)
+				await get_tree().create_timer(0.9).timeout
+				dd.close(true)
+			else:
+				Audio.play("door_slam", -4.0, "Far")
+		"nursery":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			_rock["rocking_chair"] = 1.0
+			var mb: Node3D = world.dyn.get("music_box")
+			if mb:
+				_music_box = Audio.play_3d("music_box", mb.global_position + Vector3(0, 0.1, 0), -6.0, null, 2.0, 14.0, "SFX")
+			Game.subtitle.emit("(Kotak musik berbunyi sendiri...)", 3.0)
+		"basement":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			Game.subtitle.emit("Raka: Dingin sekali di bawah sini...", 3.0)
+			Audio.play("drip1", -6.0)
+		"kiln_room":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			if not Game.flag("finale_done"):
+				Audio.play_3d("ghost_sob", Vector3(-6.0, -2.5, -3.6), -2.0, null, 3.0, 20.0, "Voice")
+				Game.subtitle.emit("(Isak tangis... dari dalam tungku?)", 3.5)
+		"attic":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			_rock["cradle"] = 1.0
+			Audio.play("whisper_close", -6.0, "Voice")
+			Game.subtitle.emit("(Ayunan bayi itu bergerak sendiri...)", 3.0)
+		"back_yard":
+			if Game.flag("finale_done") and not Game.flag(key):
+				Game.set_flag(key)
+				Game.subtitle.emit("Raka: Hujannya mulai reda... Laras! LARAS!", 4.0)
+				Audio.play("whisper_laras", -8.0, "Far")
+		"well":
+			if Game.flag("finale_done"):
+				_ending()
+
+
+func _drop_books() -> void:
+	var fb: Node3D = world.dyn.get("falling_books")
+	if fb == null:
+		return
+	Audio.play_3d("books_fall", fb.global_position, 0.0)
+	Game.make_noise(fb.global_position, 9.0)
+	player.shake(0.2)
+	for c in fb.get_children():
+		if c is RigidBody3D:
+			var rb := c as RigidBody3D
+			rb.freeze = false
+			rb.apply_central_impulse(fb.global_transform.basis.z * randf_range(0.6, 1.2) + Vector3(randf_range(-0.2, 0.2), 0.2, 0))
+			rb.apply_torque_impulse(Vector3(randf_range(-0.05, 0.05), randf_range(-0.05, 0.05), randf_range(-0.05, 0.05)))
+	Game.subtitle.emit("Raka: ...Siapa itu?!", 2.5)
+
+
+# ---------------------------------------------------------------- pickups & notes
+func on_pickup(item: String, _pid: String) -> void:
+	match item:
+		"camera":
+			await get_tree().create_timer(0.6).timeout
+			Game.read_note("laras_log")
+			hud.hint("Kamera Laras punya mode malam. Tekan tombol kamera untuk melihat dalam gelap (menguras baterai)." if player.use_touch else "Tekan Q untuk mode malam kamera (menguras baterai).", 6.0)
+		"battery":
+			if Game.item_count("battery") == 1 and not Game.flag("battery_hint"):
+				Game.set_flag("battery_hint")
+				hud.hint("Baterai cadangan dipasang otomatis saat baterai habis.", 4.0)
+		"key_melati":
+			autosave()
+			await get_tree().create_timer(1.2).timeout
+			Audio.play("furniture_fall", -4.0, "Far")
+			await get_tree().create_timer(1.8).timeout
+			Audio.play("ghost_laugh", -6.0, "Voice")
+			strike(0.8)
+			ghost.activate(true)
+			await get_tree().create_timer(2.5).timeout
+			Game.subtitle.emit("Raka: Ada orang lain di rumah ini...", 3.0)
+			hud.hint("Dia sudah bangun. Kalau dia mengejar, larilah dan bersembunyi di lemari atau kolong ranjang.", 6.0)
+		"key_kamboja", "key_kenanga", "crank", "key_tungku":
+			autosave()
+		"bedong":
+			_rock["rocking_chair"] = 0.0
+			if _music_box and is_instance_valid(_music_box):
+				_music_box.stop()
+			Audio.play("baby_cry", -2.0, "Voice")
+			await get_tree().create_timer(2.0).timeout
+			Game.subtitle.emit("\"KEMBALIKAN ANAKKU!\"", 2.5)
+			strike(1.0)
+			for l in world.lights:
+				if is_instance_valid(l) and l.global_position.distance_to(player.global_position) < 14.0:
+					l.flicker_burst(2.0)
+			ghost.force_chase(9.0)
+			Game.set_flag("bedong_chase")
+
+
+func on_note(nid: String, first: bool) -> void:
+	if not first:
+		return
+	if nid == "darmi_note":
+		Game.set_flag("darmi")
+	if Game.notes_found() == Game.NOTES.size():
+		Game.toast.emit("Semua catatan ditemukan", "note")
+
+
+func on_inspect(key: String, a: Interactable) -> void:
+	match key:
+		"gong":
+			Audio.play_3d("gong", a.global_position + Vector3(0, 1, 0), -2.0, null, 4.0, 40.0)
+			Game.make_noise(a.global_position, 18.0)
+		"piano":
+			Audio.play_3d("stinger_hit", a.global_position, -14.0, null, 3.0, 20.0, "SFX", 0.5)
+			Game.make_noise(a.global_position, 8.0)
+		"vanity":
+			if randf() < 0.5 and ghost.active and ghost.state == Ghost.S.WANDER and not ghost.on_screen:
+				Audio.play("whisper_close", -6.0, "Voice")
+		"sesajen":
+			if randf() < 0.3:
+				Audio.play("whisper_pulang", -10.0, "Voice")
+		"bathtub":
+			Audio.play_3d("drip1", a.global_position + Vector3(0, 0.6, 0), -4.0)
+		"rocking_chair":
+			_rock["rocking_chair"] = 1.0
+
+
+func on_caught(fatal: bool) -> void:
+	hud.flash_damage(fatal)
+	if fatal:
+		Game.state["deaths"] = int(Game.state.get("deaths", 0)) + 1
+		Audio.layer("chase", "", -60.0, 0.5, "Music")
+		Audio.layer("tension", "", -60.0, 0.5, "Music")
+		await get_tree().create_timer(2.4).timeout
+		hud.show_game_over()
+	else:
+		Game.subtitle.emit("Raka: Argh...! Lari... aku harus lari!", 3.0)
+		hud.hint("Kamu terluka. Kalau dia menangkapmu lagi dalam waktu dekat, kamu tidak akan selamat.", 5.0)
+
+
+func autosave() -> void:
+	if ghost.is_hunting_player() or player.dead:
+		return
+	Game.save_game(player.save_data())
+	hud.show_saving()
+
+
+# ---------------------------------------------------------------- finale & ending
+func finale() -> void:
+	if _finale_running or Game.flag("finale_done"):
+		return
+	_finale_running = true
+	player.controls_locked = true
+	Game.remove_item("bedong")
+	var kiln_ia: Interactable = world.inspectables["kiln"]
+	var mouth := kiln_ia.global_transform * Vector3(0, 0.8, 2.0)
+	player.look_at_point(mouth, 2.0)
+	Game.subtitle.emit("Raka: Ini... milikmu. Pulanglah.", 3.0)
+	Audio.layer("chase", "", -60.0, 1.0, "Music")
+	Audio.layer("tension", "", -60.0, 1.0, "Music")
+	ghost.deactivate()
+	await get_tree().create_timer(2.5).timeout
+	Audio.play("kiln_roar", 0.0)
+	world._set_kiln_burning(true)
+	_start_fire_sound()
+	player.shake(0.6)
+	await get_tree().create_timer(2.0).timeout
+	# She comes for her child one last time.
+	var behind := player.global_position - player.global_transform.basis.z * -4.0
+	ghost.global_position = ghost.nav_point(behind)
+	ghost.banish()
+	ghost._set_shown(true)
+	ghost._face(mouth, 1.0)
+	ghost.model.set_glow(0.2)
+	Audio.play("ghost_sob", -2.0, "Voice")
+	player.look_at_point(ghost.global_position + Vector3(0, 1.5, 0), 3.0)
+	await get_tree().create_timer(3.0).timeout
+	var tw := create_tween()
+	tw.tween_property(ghost, "global_position", mouth - Vector3(0, 0.8, 0) + (ghost.global_position - mouth).normalized() * 0.8, 4.0)
+	player.look_at_point(mouth, 6.0)
+	Audio.music("ending_music", -6.0, 4.0)
+	await tw.finished
+	Game.subtitle.emit("\"...Anakku.\"", 3.5)
+	var tw2 := create_tween().set_parallel()
+	tw2.tween_method(ghost.model.set_glow, 0.2, 1.6, 4.0)
+	tw2.tween_method(ghost.model.set_dissolve, 0.0, 1.0, 4.5)
+	await tw2.finished
+	ghost._set_shown(false)
+	Game.set_flag("finale_done")
+	var back: Door = world.doors["back"]
+	back.lock_with("")
+	Game.unlock("back")
+	player.controls_locked = false
+	Game.subtitle.emit("(Terdengar bunyi kunci terbuka di lantai atas... pintu belakang dapur.)", 4.0)
+	autosave()
+	_finale_running = false
+
+
+func _start_fire_sound() -> void:
+	var fire: Node3D = world.dyn.get("kiln_fire")
+	if fire and (_fire_snd == null or not is_instance_valid(_fire_snd)):
+		_fire_snd = Audio.play_3d("fire_loop", fire.global_position + Vector3(0, 0.8, 0), -4.0, null, 3.0, 22.0)
+
+
+func _ending() -> void:
+	if _ending_started:
+		return
+	_ending_started = true
+	player.controls_locked = true
+	Game.set_flag("ending")
+	Game.state["true_ending"] = Game.notes_found() >= Game.NOTES.size()
+	Game.save_game(player.save_data())
+	Audio.music("", 0.0, 3.0)
+	Audio.stop_layers(3.0)
+	Game.goto("res://scenes/ending.tscn", 2.5)
