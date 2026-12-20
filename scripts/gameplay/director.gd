@@ -255,8 +255,16 @@ func _update_props(delta: float) -> void:
 		var rk := n.get_node_or_null("Rock") as Node3D
 		if rk:
 			var k: float = _rock.get(key, 0.0)
-			rk.rotation.x = sin(_t * 1.6) * 0.16 * k
-			rk.position.y = 0.0
+			if key.begins_with("cradle"):
+				# Roll on the rockers: turn round the arc's centre and move
+				# along the floor as far as the arc rolls.
+				var th := sin(_t * 1.6) * 0.16 * k
+				var c := Vector3(0, 0.72, 0)
+				var b := Basis(Vector3.BACK, th)
+				rk.transform = Transform3D(b, c - b * c + Vector3(-0.72 * th, 0, 0))
+			else:
+				rk.rotation.x = sin(_t * 1.6) * 0.16 * k
+				rk.position.y = 0.0
 	_rock["chandelier"] = maxf(0.0, float(_rock.get("chandelier", 0.0)) - delta * 0.1)
 
 

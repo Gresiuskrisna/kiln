@@ -237,11 +237,32 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.box("fabric", Vector3(0, -0.02, 0), Vector3(0.12, 0.05, 0.05), kx)
 			for sd in [-1.0, 1.0]:
 				k.box("fabric", Vector3(0, 0, 0), Vector3(0.1, 0.5, 0.04), kx * Transform3D(Basis(Vector3.BACK, sd * 0.22), Vector3(sd * 0.24, -0.3, 0.005)))
-			k.color = Color(0.4, 0.27, 0.15)
-			k.box("fabric", Vector3(0.45, 1.36, 0.12), Vector3(0.34, 0.84, 0.024), xf)
-			k.color = Color(0.22, 0.13, 0.07)
-			for i in 6:
-				k.box("plain", Vector3(0.45, 1.06 + i * 0.12, 0.133), Vector3(0.3, 0.025, 0.003), xf, false, 16)
+			# batik kain folded over the right peg: the back half hangs lower
+			k.color = Color(0.25, 0.15, 0.075)
+			k.box("fabric", Vector3(0.45, 1.37, 0.108), Vector3(0.34, 0.84, 0.012), xf)
+			k.color = Color(0.33, 0.2, 0.1)
+			k.box("fabric", Vector3(0.45, 1.43, 0.13), Vector3(0.34, 0.72, 0.014), xf)
+			k.rod("fabric", Vector3(0.28, 1.79, 0.12), Vector3(0.62, 1.79, 0.12), 0.022, 6, xf)
+			# parang: dark diagonal bands right across the front half (lines
+			# y = x + c, cut to the cloth), pale dots halfway between them
+			var diag := Basis(Vector3.BACK, PI * 0.25)
+			for i in 14:
+				var c := -0.51 + i * 0.078
+				var x0 := maxf(-0.17, -0.36 - c)
+				var x1 := minf(0.17, 0.36 - c)
+				if x1 - x0 > 0.04:
+					var mx := (x0 + x1) * 0.5
+					k.color = Color(0.12, 0.07, 0.03)
+					k.box("plain", Vector3.ZERO, Vector3((x1 - x0) * 1.414 - 0.026, 0.026, 0.003), xf * Transform3D(diag, Vector3(0.45 + mx, 1.43 + mx + c, 0.1385)), false, 16)
+				k.color = Color(0.66, 0.56, 0.4)
+				for j in 5:
+					var ddx := -0.15 + j * 0.075
+					var ddy := ddx + c + 0.039
+					if absf(ddy) < 0.34:
+						k.box("plain", Vector3.ZERO, Vector3(0.017, 0.017, 0.003), xf * Transform3D(diag, Vector3(0.45 + ddx, 1.43 + ddy, 0.1385)), false, 16)
+			k.color = Color(0.66, 0.56, 0.4)
+			k.box("plain", Vector3(0.45, 1.085, 0.1385), Vector3(0.34, 0.022, 0.003), xf, false, 16)
+			k.box("plain", Vector3(0.45, 0.965, 0.1155), Vector3(0.34, 0.022, 0.003), xf, false, 16)
 			k.color = Color.WHITE
 		"barred_door":
 			# A door in its frame, planked and nailed shut from the other side
@@ -1243,26 +1264,42 @@ static func make_node(t: String, d: Dictionary, ctx: Dictionary) -> Node3D:
 			kc.add_box_shape(Vector3(0, 0.5, -0.05), Vector3(0.6, 1.0, 0.8))
 			kc.commit(n, "Col")
 		"cradle":
+			# A crib on two long rockers (it rolls on them: see the
+			# director's prop update), with corner posts and barred sides.
 			var body2 := Node3D.new()
 			body2.name = "Rock"
 			n.add_child(body2)
 			k.color = Color(0.55, 0.42, 0.3)
-			for sz in [-0.45, 0.45]:
-				for i in 5:
-					var a0b := -0.5 + i * 0.2
+			for sz in [-0.29, 0.29]:
+				# rocker: an arc of radius 0.7 round (0, 0.72), tips curling up
+				for i in 8:
+					var a0b := -0.8 + i * 0.2
 					var a1b := a0b + 0.2
 					k.rod("wood_dark", Vector3(sin(a0b) * 0.7, 0.72 - cos(a0b) * 0.7, sz), Vector3(sin(a1b) * 0.7, 0.72 - cos(a1b) * 0.7, sz), 0.025, 4)
-			k.box("wood_dark", Vector3(0, 0.35, 0), Vector3(0.9, 0.05, 0.55), Transform3D.IDENTITY)
-			k.box("wood_dark", Vector3(0, 0.5, 0.27), Vector3(0.9, 0.3, 0.03), Transform3D.IDENTITY)
-			k.box("wood_dark", Vector3(0, 0.5, -0.27), Vector3(0.9, 0.3, 0.03), Transform3D.IDENTITY)
-			k.box("wood_dark", Vector3(0.44, 0.55, 0), Vector3(0.03, 0.4, 0.55), Transform3D.IDENTITY)
-			k.box("wood_dark", Vector3(-0.44, 0.5, 0), Vector3(0.03, 0.3, 0.55), Transform3D.IDENTITY)
+				for sx in [-0.47, 0.47]:
+					var y0 := 0.72 - cos(asin(sx / 0.7)) * 0.7
+					k.rod("wood_dark", Vector3(sx, y0 - 0.01, sz), Vector3(sx, 0.72, sz), 0.022, 6)
+					k.sphere("wood_dark", Vector3(sx, 0.74, sz), 0.03, 4, 6)
+				k.rod("wood_dark", Vector3(0, 0.03, sz), Vector3(0, 0.34, sz), 0.02, 4)
+				# barred side: two rails and the bars between them
+				var zs: float = sz * 0.93
+				k.box("wood_dark", Vector3(0, 0.395, zs), Vector3(0.92, 0.045, 0.03))
+				k.box("wood_dark", Vector3(0, 0.66, zs), Vector3(0.94, 0.04, 0.035))
+				for j in 9:
+					var xj := -0.36 + j * 0.09
+					k.rod("wood_dark", Vector3(xj, 0.41, zs), Vector3(xj, 0.645, zs), 0.009, 4)
+			k.box("wood_dark", Vector3(0, 0.35, 0), Vector3(0.9, 0.05, 0.55))
+			k.box("wood_dark", Vector3(0.44, 0.55, 0), Vector3(0.03, 0.4, 0.55))
+			k.box("wood_dark", Vector3(-0.44, 0.5, 0), Vector3(0.03, 0.3, 0.55))
 			k.color = Color(0.8, 0.78, 0.7)
-			k.box("fabric", Vector3(0, 0.42, 0), Vector3(0.8, 0.08, 0.48), Transform3D.IDENTITY)
+			k.box("fabric", Vector3(0, 0.42, 0), Vector3(0.8, 0.08, 0.48))
 			k.color = Color.WHITE
 			var mi5 := MeshInstance3D.new()
 			mi5.mesh = k.to_mesh()
 			body2.add_child(mi5)
+			var kc2 := MeshKit.new()
+			kc2.add_box_shape(Vector3(0, 0.38, 0), Vector3(0.96, 0.76, 0.62))
+			kc2.commit(n, "Col")
 		"falling_books":
 			for i in 6:
 				var rb := RigidBody3D.new()
