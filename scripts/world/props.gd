@@ -23,7 +23,7 @@ const AREA := {
 	"pawon": [Vector3(0, 0.5, 0.1), Vector3(1.6, 1.1, 1.1)],
 	"backpack": [Vector3(0, 0.25, 0), Vector3(0.7, 0.6, 0.6)],
 	"mannequin": [Vector3(0, 0.9, 0), Vector3(0.7, 1.9, 0.7)],
-	"gong": [Vector3(0, 1.0, 0.1), Vector3(1.8, 2.0, 0.6)],
+	"gong": [Vector3(0, 0.75, 0.1), Vector3(1.1, 1.5, 0.6)],
 	"rocking_chair": [Vector3(0, 0.55, 0), Vector3(0.9, 1.2, 1.1)],
 	"sheet": [Vector3(0, 0.6, 0), Vector3(1.3, 1.3, 1.3)],
 	"keris_cabinet": [Vector3(0, 1.0, 0.1), Vector3(1.5, 2.0, 0.7)],
@@ -32,7 +32,7 @@ const AREA := {
 	"crib": [Vector3(0, 0.6, 0), Vector3(1.4, 1.2, 0.9)],
 	"kiln": [Vector3(0, 0.9, 2.15), Vector3(1.8, 1.8, 0.8)],
 	"barred_door": [Vector3(0, 1.1, 0.15), Vector3(1.3, 2.2, 0.3)],
-	"clothes_rail": [Vector3(0, 1.4, 0.15), Vector3(1.2, 1.0, 0.3)],
+	"clothes_rail": [Vector3(0, 1.2, 0.15), Vector3(1.2, 1.4, 0.3)],
 	"cradle": [Vector3(0, 0.45, 0), Vector3(1.0, 0.9, 0.7)],
 	"sack": [Vector3(0, 0.3, 0), Vector3(0.7, 0.6, 0.6)],
 }
@@ -97,12 +97,54 @@ static func _candle(k: MeshKit, p: Vector3, h: float, xf: Transform3D, ctx: Dict
 
 
 static func _flowers(k: MeshKit, xf: Transform3D, c: Vector3, r: float, n: int, rng: RandomNumberGenerator) -> void:
-	var cols := [Color(0.95, 0.94, 0.88), Color(0.75, 0.1, 0.12), Color(0.95, 0.85, 0.3), Color(0.95, 0.94, 0.88)]
+	var cols := [Color(0.95, 0.94, 0.88), Color(0.9, 0.88, 0.8), Color(0.3, 0.44, 0.22), Color(0.95, 0.94, 0.88)]
 	for i in n:
 		k.color = cols[i % cols.size()]
 		var a := rng.randf() * TAU
 		var rr := rng.randf() * r
 		k.box("plain", c + Vector3(cos(a) * rr, 0.012, sin(a) * rr), Vector3(0.035, 0.02, 0.035), xf)
+	k.color = Color.WHITE
+
+
+## White lilies laid down flat: a green stem with a leaf, and the flower's
+## trumpet closed off at the mouth.
+static func _lilies(k: MeshKit, xf: Transform3D, c: Vector3, n: int, rng: RandomNumberGenerator) -> void:
+	for i in n:
+		var a := -0.5 + i * 0.45 + rng.randf_range(-0.12, 0.12)
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var base := c + Vector3(rng.randf_range(-0.03, 0.03), 0.0, rng.randf_range(-0.03, 0.03) + i * 0.035) - dir * 0.12
+		var tip := base + dir * 0.24
+		k.color = Color(0.28, 0.42, 0.2)
+		k.rod("plain", base, tip, 0.004, 3, xf)
+		k.box("plain", Vector3.ZERO, Vector3(0.06, 0.003, 0.016), xf * Transform3D(Basis(Vector3.UP, -a + 0.45), base + dir * 0.1 + Vector3(0, 0.002, 0.012)))
+		k.color = Color(0.95, 0.94, 0.9)
+		k.lathe("plain", [Vector2(0.004, 0.0), Vector2(0.01, 0.025), Vector2(0.022, 0.05), Vector2(0.032, 0.062)], 6,
+			xf * Transform3D(MeshKit.basis_to(dir + Vector3(0, 0.3, 0)), tip + Vector3(0, 0.006, 0)), false, true)
+	k.color = Color.WHITE
+
+
+## A cavalry sabre lying along +x: the hilt at -x, the blade curving up a
+## little toward the point.
+static func _sabre(k: MeshKit, xf: Transform3D) -> void:
+	k.color = Color(0.62, 0.64, 0.67)
+	var n := 8
+	var prev := Vector3(-0.3, 0.0, 0.0)
+	for i in n:
+		var t := float(i + 1) / n
+		var p := Vector3(-0.3 + t * 0.78, 0.04 * t * t, 0.0)
+		var w := 0.03 * (1.0 - t * 0.6)
+		var ang := atan2(p.y - prev.y, p.x - prev.x)
+		k.box("glossy", Vector3.ZERO, Vector3(prev.distance_to(p) + 0.004, w, 0.005), xf * Transform3D(Basis(Vector3.BACK, ang), (prev + p) * 0.5))
+		prev = p
+	# guard, grip, pommel and the brass knuckle-bow
+	k.color = Color(0.9, 0.8, 0.6)
+	k.box("brass", Vector3(-0.31, 0.0, 0.0), Vector3(0.02, 0.07, 0.03), xf)
+	k.sphere("brass", Vector3(-0.455, 0.0, 0.0), 0.018, 3, 6, xf)
+	k.rod("brass", Vector3(-0.31, -0.035, 0.0), Vector3(-0.36, -0.058, 0.0), 0.005, 4, xf)
+	k.rod("brass", Vector3(-0.36, -0.058, 0.0), Vector3(-0.43, -0.045, 0.0), 0.005, 4, xf)
+	k.rod("brass", Vector3(-0.43, -0.045, 0.0), Vector3(-0.455, -0.01, 0.0), 0.005, 4, xf)
+	k.color = Color(0.1, 0.08, 0.07)
+	k.box("fabric", Vector3(-0.38, 0.0, 0.0), Vector3(0.13, 0.026, 0.024), xf)
 	k.color = Color.WHITE
 
 
@@ -196,73 +238,90 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.box("fabric", Vector3(-0.1, 0.24, -0.11), Vector3(0.05, 0.4, 0.02), xf)
 			k.box("fabric", Vector3(0.1, 0.24, -0.11), Vector3(0.05, 0.4, 0.02), xf)
 			k.color = Color.WHITE
-			_flowers(k, xf, Vector3(0.25, 0, 0.25), 0.2, 6, rng)
+			_lilies(k, xf, Vector3(0.3, 0.0, 0.18), 3, rng)
 			k.add_box_shape(Vector3(0, 0.22, 0), Vector3(0.36, 0.44, 0.24), xf)
 		"sesajen":
-			k.color = Color(0.7, 0.58, 0.36)
-			k.box("wood_rough", Vector3(0, 0.03, 0), Vector3(0.46, 0.06, 0.46), xf, false, 63 & ~8)
+			# A little shrine on the floor: a white cloth, candles, a rosary
+			# and lilies.
+			k.color = Color(0.84, 0.83, 0.78)
+			k.box("fabric", Vector3(0, 0.004, 0), Vector3(0.58, 0.008, 0.46), xf, false, 63 & ~8)
+			k.color = Color(0.92, 0.91, 0.87)
+			k.box("fabric", Vector3(0, 0.0085, 0), Vector3(0.5, 0.002, 0.38), xf, false, 4)
 			k.color = Color.WHITE
-			_flowers(k, xf, Vector3(0, 0.06, 0), 0.18, 18, rng)
-			k.color = Color(0.5, 0.28, 0.18)
-			k.lathe("plain", [Vector2(0.04, 0.0), Vector2(0.07, 0.04), Vector2(0.075, 0.06)], 8, xf * Transform3D(Basis(), Vector3(0.12, 0.06, -0.12)), true)
-			k.color = Color(0.08, 0.06, 0.05)
-			for i in 3:
-				k.rod("plain", Vector3(0.12 + i * 0.012, 0.1, -0.12), Vector3(0.1 + i * 0.04, 0.32, -0.16 + i * 0.03), 0.003, 3, xf)
-			k.color = Color(0.28, 0.42, 0.18)
-			k.lathe("plain", [Vector2(0.0, 0.0), Vector2(0.05, 0.1), Vector2(0.0, 0.1)], 6, xf * Transform3D(Basis(), Vector3(-0.13, 0.06, 0.12)))
+			_candle(k, Vector3(-0.18, 0.009, -0.13), 0.17, xf, ctx, false)
+			_candle(k, Vector3(-0.09, 0.009, -0.16), 0.1, xf, ctx, false)
+			_candle(k, Vector3(0.19, 0.009, -0.12), 0.21, xf, ctx, false)
+			_lilies(k, xf, Vector3(-0.06, 0.012, 0.08), 3, rng)
+			# rosary: a loop of beads and a short tail ending in a cross
+			k.color = Color(0.1, 0.07, 0.06)
+			for i in 22:
+				var a := i * TAU / 22.0
+				k.box("glossy", Vector3(0.13 + cos(a) * 0.075, 0.015, -0.01 + sin(a) * 0.05), Vector3(0.011, 0.011, 0.011), xf)
+			for i in 4:
+				k.box("glossy", Vector3(0.13 + 0.01 * i, 0.015, 0.05 + i * 0.016), Vector3(0.011, 0.011, 0.011), xf)
+			k.color = Color(0.9, 0.86, 0.75)
+			k.box("brass", Vector3(0.17, 0.013, 0.135), Vector3(0.012, 0.006, 0.05), xf)
+			k.box("brass", Vector3(0.17, 0.013, 0.125), Vector3(0.034, 0.006, 0.012), xf)
 			k.color = Color.WHITE
-			_candle(k, Vector3(-0.12, 0.06, -0.1), 0.12, xf, ctx, false)
 		"amben":
-			# Low teak sleeping platform with a woven mat, a pillow and a folded jarik.
+			# A servant's plain wooden cot: a thin ticking mattress, a pillow
+			# and a grey wool blanket folded over the foot.
 			k.color = DARK_WOOD
-			k.box("wood_dark", Vector3(0, 0.39, 0), Vector3(1.0, 0.06, 2.0), xf)
-			_legs(k, "wood_dark", 0.96, 1.96, 0.36, 0.05, 0.06, xf)
-			k.color = Color(0.72, 0.6, 0.4)
-			k.box("wood_rough", Vector3(0, 0.425, 0), Vector3(0.94, 0.012, 1.92), xf, false, 63 & ~8)
-			k.color = Color(0.7, 0.66, 0.58)
-			k.box("fabric", Vector3(0, 0.48, -0.74), Vector3(0.55, 0.1, 0.3), xf)
-			k.color = Color(0.34, 0.27, 0.22)
-			k.box("fabric", Vector3(0.05, 0.45, 0.45), Vector3(0.8, 0.04, 0.7), xf * Transform3D(Basis(Vector3.UP, 0.08), Vector3.ZERO))
+			k.box("wood_dark", Vector3(0, 0.36, 0), Vector3(0.96, 0.08, 1.96), xf)
+			_legs(k, "wood_dark", 0.96, 1.96, 0.32, 0.05, 0.06, xf)
+			k.box("wood_dark", Vector3(0, 0.62, -0.955), Vector3(0.96, 0.5, 0.05), xf)
+			k.color = Color(0.68, 0.66, 0.58)
+			k.box("fabric", Vector3(0, 0.45, 0.01), Vector3(0.9, 0.1, 1.86), xf)
+			k.color = Color(0.8, 0.78, 0.72)
+			k.box("fabric", Vector3(0, 0.54, -0.7), Vector3(0.55, 0.09, 0.3), xf)
+			k.color = Color(0.28, 0.28, 0.3)
+			k.box("fabric", Vector3.ZERO, Vector3(0.94, 0.05, 0.62), xf * Transform3D(Basis(Vector3.UP, 0.05), Vector3(0.0, 0.525, 0.55)))
 			k.color = Color.WHITE
-			k.add_box_shape(Vector3(0, 0.22, 0), Vector3(1.0, 0.44, 2.0), xf)
+			k.add_box_shape(Vector3(0, 0.25, 0), Vector3(1.0, 0.5, 2.0), xf)
 		"clothes_rail":
-			# Peg rail on the wall: a pale kebaya and a folded batik kain.
+			# Peg rail on the wall: a white maid's dress with its apron, and a
+			# tartan shawl folded over the right-hand peg.
 			k.color = DARK_WOOD
 			k.box("wood_dark", Vector3(0, 1.78, 0.02), Vector3(1.2, 0.08, 0.04), xf)
 			for px in [-0.45, 0.0, 0.45]:
 				k.rod("wood_dark", Vector3(px, 1.78, 0.04), Vector3(px, 1.81, 0.14), 0.014, 5, xf)
-			k.color = Color(0.84, 0.82, 0.76)
-			var kx := xf * Transform3D(Basis(Vector3.BACK, 0.05), Vector3(-0.45, 1.79, 0.11))
-			k.box("fabric", Vector3(0, -0.37, 0), Vector3(0.4, 0.62, 0.045), kx)
+			var kx := xf * Transform3D(Basis(Vector3.BACK, 0.03), Vector3(-0.45, 1.79, 0.11))
+			k.color = Color(0.8, 0.79, 0.74)
+			k.box("fabric", Vector3(0, -0.25, 0), Vector3(0.34, 0.46, 0.045), kx)
 			k.box("fabric", Vector3(0, -0.02, 0), Vector3(0.12, 0.05, 0.05), kx)
 			for sd in [-1.0, 1.0]:
-				k.box("fabric", Vector3(0, 0, 0), Vector3(0.1, 0.5, 0.04), kx * Transform3D(Basis(Vector3.BACK, sd * 0.22), Vector3(sd * 0.24, -0.3, 0.005)))
-			# batik kain folded over the right peg: the back half hangs lower
-			k.color = Color(0.25, 0.15, 0.075)
+				k.box("fabric", Vector3.ZERO, Vector3(0.1, 0.5, 0.04), kx * Transform3D(Basis(Vector3.BACK, sd * 0.2), Vector3(sd * 0.22, -0.28, 0.0)))
+			# the skirt falls from the waist almost to the floor
+			k.lathe("fabric", [Vector2(0.3, -1.2), Vector2(0.24, -0.82), Vector2(0.17, -0.47)], 10, kx * Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.2)), Vector3.ZERO), true)
+			# the apron, whiter than the dress
+			k.color = Color(0.93, 0.92, 0.88)
+			k.box("fabric", Vector3(0, -0.36, 0.027), Vector3(0.2, 0.2, 0.008), kx)
+			k.box("fabric", Vector3(0, -0.47, 0.03), Vector3(0.32, 0.035, 0.012), kx)
+			k.box("fabric", Vector3.ZERO, Vector3(0.3, 0.66, 0.008), kx * Transform3D(Basis(Vector3.RIGHT, -0.04), Vector3(0, -0.8, 0.054)))
+			# tartan shawl over the right peg: the back half hangs lower
+			k.color = Color(0.17, 0.035, 0.03)
 			k.box("fabric", Vector3(0.45, 1.37, 0.108), Vector3(0.34, 0.84, 0.012), xf)
-			k.color = Color(0.33, 0.2, 0.1)
+			k.color = Color(0.27, 0.055, 0.045)
 			k.box("fabric", Vector3(0.45, 1.43, 0.13), Vector3(0.34, 0.72, 0.014), xf)
 			k.rod("fabric", Vector3(0.28, 1.79, 0.12), Vector3(0.62, 1.79, 0.12), 0.022, 6, xf)
-			# parang: dark diagonal bands right across the front half (lines
-			# y = x + c, cut to the cloth), pale dots halfway between them
-			var diag := Basis(Vector3.BACK, PI * 0.25)
-			for i in 14:
-				var c := -0.51 + i * 0.078
-				var x0 := maxf(-0.17, -0.36 - c)
-				var x1 := minf(0.17, 0.36 - c)
-				if x1 - x0 > 0.04:
-					var mx := (x0 + x1) * 0.5
-					k.color = Color(0.12, 0.07, 0.03)
-					k.box("plain", Vector3.ZERO, Vector3((x1 - x0) * 1.414 - 0.026, 0.026, 0.003), xf * Transform3D(diag, Vector3(0.45 + mx, 1.43 + mx + c, 0.1385)), false, 16)
-				k.color = Color(0.66, 0.56, 0.4)
-				for j in 5:
-					var ddx := -0.15 + j * 0.075
-					var ddy := ddx + c + 0.039
-					if absf(ddy) < 0.34:
-						k.box("plain", Vector3.ZERO, Vector3(0.017, 0.017, 0.003), xf * Transform3D(diag, Vector3(0.45 + ddx, 1.43 + ddy, 0.1385)), false, 16)
-			k.color = Color(0.66, 0.56, 0.4)
-			k.box("plain", Vector3(0.45, 1.085, 0.1385), Vector3(0.34, 0.022, 0.003), xf, false, 16)
-			k.box("plain", Vector3(0.45, 0.965, 0.1155), Vector3(0.34, 0.022, 0.003), xf, false, 16)
+			# the sett: broad dark-green bands both ways, thin yellow lines
+			k.color = Color(0.05, 0.1, 0.07)
+			for bx in [-0.1, 0.1]:
+				k.box("plain", Vector3(0.45 + bx, 1.43, 0.1385), Vector3(0.06, 0.72, 0.003), xf, false, 16)
+			for by in [-0.24, 0.0, 0.24]:
+				k.box("plain", Vector3(0.45, 1.43 + by, 0.139), Vector3(0.34, 0.06, 0.003), xf, false, 16)
+			k.color = Color(0.025, 0.045, 0.035)
+			for bx in [-0.1, 0.1]:
+				for by in [-0.24, 0.0, 0.24]:
+					k.box("plain", Vector3(0.45 + bx, 1.43 + by, 0.1395), Vector3(0.06, 0.06, 0.003), xf, false, 16)
+			k.color = Color(0.48, 0.4, 0.2)
+			k.box("plain", Vector3(0.45, 1.43, 0.14), Vector3(0.008, 0.72, 0.003), xf, false, 16)
+			for by in [-0.12, 0.12]:
+				k.box("plain", Vector3(0.45, 1.43 + by, 0.1405), Vector3(0.34, 0.008, 0.003), xf, false, 16)
+			# fringe
+			k.color = Color(0.22, 0.045, 0.04)
+			for i in 9:
+				k.box("plain", Vector3(0.3 + i * 0.0375, 1.05, 0.13), Vector3(0.008, 0.05, 0.006), xf)
 			k.color = Color.WHITE
 		"barred_door":
 			# A door in its frame, planked and nailed shut from the other side
@@ -592,9 +651,14 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.rod("metal_rust", Vector3(-0.18, 1.72, -0.12), Vector3(-0.18, 1.2, -0.12), 0.004, 3, xf)
 			k.add_box_shape(Vector3(0, 0.22, 0.05), Vector3(0.42, 0.44, 0.6), xf)
 		"tikar":
+			# An oval braided rag rug.
 			var s3: Array = d.get("s", [1.6, 1.0])
-			k.color = Color(0.75, 0.64, 0.42)
-			k.box("wood_rough", Vector3(0, 0.005, 0), Vector3(s3[0], 0.01, s3[1]), xf, false, 63 & ~8)
+			var ov := xf * Transform3D(Basis().scaled(Vector3(s3[0] * 0.5, 1.0, s3[1] * 0.5)), Vector3.ZERO)
+			var rings := [[1.0, Color(0.33, 0.25, 0.2)], [0.82, Color(0.45, 0.2, 0.15)], [0.64, Color(0.36, 0.34, 0.28)],
+				[0.44, Color(0.42, 0.3, 0.2)], [0.24, Color(0.3, 0.22, 0.18)]]
+			for i in rings.size():
+				k.color = rings[i][1]
+				k.disc("fabric", Vector3(0, 0.004 + i * 0.0015, 0), rings[i][0], Vector3.UP, 20, ov)
 			k.color = Color.WHITE
 		"iron_bed":
 			for sz in [-1.0, 1.0]:
@@ -704,34 +768,70 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, cs * 0.5, 0), Vector3(cs, cs, cs), xf)
 		"sack":
-			k.color = Color(0.6, 0.53, 0.38)
-			k.sphere("fabric", Vector3(0, 0.25, 0), 0.3, 5, 8, xf, Vector3(1.0, 0.85, 0.8))
+			# a burlap sack, slumped, its neck tied off with twine
+			k.color = Color(0.46, 0.4, 0.29)
+			k.lathe("fabric", [Vector2(0.22, 0.0), Vector2(0.28, 0.08), Vector2(0.27, 0.3), Vector2(0.2, 0.45), Vector2(0.08, 0.53), Vector2(0.055, 0.57), Vector2(0.09, 0.64), Vector2(0.05, 0.66)], 9, xf * Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.8)), Vector3.ZERO), true, true)
+			k.color = Color(0.3, 0.25, 0.18)
+			k.lathe("fabric", [Vector2(0.062, 0.55), Vector2(0.062, 0.58)], 6, xf * Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.8)), Vector3.ZERO))
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, 0.25, 0), Vector3(0.5, 0.5, 0.45), xf)
 		"pawon":
-			k.color = Color(0.75, 0.5, 0.38)
-			k.box("brick", Vector3(0, 0.38, 0), Vector3(1.4, 0.76, 0.9), xf)
-			k.color = Color(0.03, 0.03, 0.03)
-			for hx in [-0.35, 0.35]:
-				k.disc("plain", Vector3(hx, 0.762, 0), 0.17, Vector3.UP, 10, xf)
-				k.box("plain", Vector3(hx, 0.25, 0.452), Vector3(0.26, 0.22, 0.01), xf, false, 16)
-			if d.get("embers", false):
-				# a fire still smoulders in the stove mouths
+			# A black cast-iron kitchen range against a brick splashback: two
+			# ovens, the firebox between them, hotplates, a brass rail and a
+			# flue up through the ceiling.
+			var hot: bool = d.get("embers", false)
+			k.color = Color(0.55, 0.45, 0.4)
+			k.box("brick", Vector3(0, 1.3, -0.44), Vector3(1.7, 2.6, 0.06), xf)
+			k.color = Color(0.3, 0.3, 0.31)
+			k.box("iron", Vector3(0, 0.41, -0.02), Vector3(1.4, 0.82, 0.8), xf)
+			k.box("iron", Vector3(0, 0.845, 0.0), Vector3(1.48, 0.05, 0.86), xf)
+			for hx in [-0.47, 0.47]:
+				k.color = Color(0.38, 0.38, 0.39)
+				k.box("iron", Vector3(hx, 0.47, 0.385), Vector3(0.36, 0.42, 0.03), xf)
+				k.color = Color(0.9, 0.8, 0.6)
+				k.box("brass", Vector3(hx + sign(hx) * -0.13, 0.52, 0.41), Vector3(0.025, 0.1, 0.025), xf)
+			# firebox between the ovens, the ash pit below it
+			k.color = Color(0.04, 0.04, 0.04)
+			k.box("plain", Vector3(0, 0.5, 0.381), Vector3(0.3, 0.26, 0.01), xf, false, 16)
+			k.box("plain", Vector3(0, 0.17, 0.381), Vector3(0.3, 0.12, 0.01), xf, false, 16)
+			if hot:
 				k.color = Color(1.0, 0.42, 0.14)
-				for hx in [-0.35, 0.35]:
-					k.box("glow_warm", Vector3(hx, 0.19, 0.456), Vector3(0.2, 0.08, 0.004), xf, false, 16)
+				k.box("glow_warm", Vector3(0, 0.44, 0.387), Vector3(0.26, 0.1, 0.004), xf, false, 16)
 				k.color = Color(0.85, 0.22, 0.05)
-				for hx in [-0.35, 0.35]:
-					k.box("glow_warm", Vector3(hx, 0.24, 0.457), Vector3(0.14, 0.03, 0.004), xf, false, 16)
-			k.color = Color(0.08, 0.08, 0.08)
-			k.lathe("metal_rust", [Vector2(0.0, 0.0), Vector2(0.14, 0.04), Vector2(0.22, 0.12), Vector2(0.24, 0.14)], 10, xf * Transform3D(Basis(), Vector3(-0.35, 0.77, 0)))
-			k.color = Color(0.55, 0.32, 0.2)
-			k.lathe("plain", [Vector2(0.08, 0), Vector2(0.15, 0.1), Vector2(0.09, 0.22), Vector2(0.1, 0.26)], 10, xf * Transform3D(Basis(), Vector3(0.35, 0.77, 0)), true)
-			k.color = Color(0.3, 0.22, 0.14)
+				k.box("glow_warm", Vector3(0, 0.51, 0.388), Vector3(0.22, 0.05, 0.004), xf, false, 16)
+			k.color = Color(0.2, 0.2, 0.21)
 			for i in 5:
-				k.rod("wood_rough", Vector3(-0.5 + i * 0.15, 0.04, 0.6), Vector3(-0.4 + i * 0.15, 0.06, 0.95), 0.035, 5, xf)
+				k.box("iron", Vector3(-0.12 + i * 0.06, 0.5, 0.393), Vector3(0.018, 0.26, 0.012), xf)
+			# hotplates
+			k.color = Color(0.07, 0.07, 0.07)
+			for hx in [-0.38, 0.38]:
+				k.disc("plain", Vector3(hx, 0.871, 0.05), 0.16, Vector3.UP, 14, xf)
+			# brass rail along the front
+			k.color = Color(0.9, 0.8, 0.6)
+			k.rod("brass", Vector3(-0.7, 0.76, 0.47), Vector3(0.7, 0.76, 0.47), 0.012, 6, xf)
+			for rx in [-0.7, 0.7]:
+				k.rod("brass", Vector3(rx, 0.76, 0.4), Vector3(rx, 0.76, 0.47), 0.01, 4, xf)
+			# flue
+			k.color = Color(0.25, 0.25, 0.26)
+			k.cylinder("iron", Vector3(0, 0.87, -0.3), 0.075, ch - 0.87, 8, xf, false)
+			# the kettle
+			var kc := Vector3(-0.38, 0.872, 0.05)
+			k.color = Color(0.14, 0.14, 0.14)
+			k.lathe("metal_rust", [Vector2(0.1, 0.0), Vector2(0.13, 0.06), Vector2(0.12, 0.14), Vector2(0.05, 0.19), Vector2(0.03, 0.21)], 10, xf * Transform3D(Basis(), kc), true, true)
+			k.rod("metal_rust", kc + Vector3(0.1, 0.07, 0.0), kc + Vector3(0.19, 0.15, 0.0), 0.012, 4, xf)
+			k.rod("iron", kc + Vector3(0.0, 0.17, -0.08), kc + Vector3(0.0, 0.26, -0.03), 0.007, 4, xf)
+			k.rod("iron", kc + Vector3(0.0, 0.26, -0.03), kc + Vector3(0.0, 0.26, 0.03), 0.007, 4, xf)
+			k.rod("iron", kc + Vector3(0.0, 0.26, 0.03), kc + Vector3(0.0, 0.17, 0.08), 0.007, 4, xf)
+			if hot:
+				# a little pan of porridge, still warm
+				var pc := Vector3(0.38, 0.872, 0.05)
+				k.color = Color(0.5, 0.48, 0.45)
+				k.lathe("metal_rust", [Vector2(0.0, 0.0), Vector2(0.11, 0.0), Vector2(0.11, 0.08), Vector2(0.104, 0.08), Vector2(0.104, 0.006), Vector2(0.0, 0.006)], 12, xf * Transform3D(Basis(), pc), false, false, 1.0, false)
+				k.rod("iron", pc + Vector3(0.11, 0.06, 0.0), pc + Vector3(0.3, 0.075, 0.07), 0.011, 4, xf)
+				k.color = Color(0.9, 0.86, 0.74)
+				k.disc("plain", pc + Vector3(0, 0.06, 0), 0.103, Vector3.UP, 12, xf)
 			k.color = Color.WHITE
-			k.add_box_shape(Vector3(0, 0.38, 0), Vector3(1.4, 0.76, 0.9), xf)
+			k.add_box_shape(Vector3(0, 0.43, 0), Vector3(1.48, 0.86, 0.9), xf)
 		"counter":
 			var w6: float = d.get("w", 3.0)
 			k.color = Color(0.5, 0.42, 0.33)
@@ -749,12 +849,16 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, 0.45, 0), Vector3(w6, 0.9, 0.6), xf)
 		"gentong":
-			k.color = Color(0.5, 0.3, 0.2)
-			k.lathe("plain", [Vector2(0.22, 0), Vector2(0.38, 0.2), Vector2(0.42, 0.45), Vector2(0.34, 0.72), Vector2(0.26, 0.8), Vector2(0.3, 0.84)], 12, xf, true)
-			k.color = Color(0.55, 0.45, 0.32)
-			k.disc("wood_rough", Vector3(0, 0.85, 0), 0.3, Vector3.UP, 12, xf)
+			# A salt-glazed stoneware crock with a wooden lid.
+			k.color = Color(0.72, 0.66, 0.54)
+			k.lathe("glossy", [Vector2(0.2, 0.0), Vector2(0.24, 0.04), Vector2(0.25, 0.36)], 12, xf, true)
+			k.color = Color(0.36, 0.23, 0.13)
+			k.lathe("glossy", [Vector2(0.25, 0.36), Vector2(0.24, 0.5), Vector2(0.21, 0.56), Vector2(0.22, 0.6)], 12, xf)
+			k.color = Color(0.5, 0.42, 0.32)
+			k.disc("wood_rough", Vector3(0, 0.6, 0), 0.215, Vector3.UP, 12, xf)
+			k.lathe("wood_rough", [Vector2(0.03, 0.6), Vector2(0.03, 0.635), Vector2(0.0, 0.64)], 6, xf)
 			k.color = Color.WHITE
-			k.add_box_shape(Vector3(0, 0.42, 0), Vector3(0.8, 0.85, 0.8), xf)
+			k.add_box_shape(Vector3(0, 0.31, 0), Vector3(0.5, 0.62, 0.5), xf)
 		"canopy_bed":
 			k.color = DARK_WOOD
 			for sx in [-0.82, 0.82]:
@@ -904,21 +1008,31 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.box("fabric", Vector3(-0.3, 0.775, 0.12), Vector3(0.4, 0.02, 0.3), xf)
 			k.color = Color.WHITE
 		"bak_mandi":
-			k.box("tile_white", Vector3(0, 0.42, 0), Vector3(1.2, 0.84, 0.8), xf, false, 63 & ~4 & ~8)
-			k.rect("tile_white", "y", 0.84, 1, [-0.6, -0.4, 0.6, -0.32], xf)
-			k.rect("tile_white", "y", 0.84, 1, [-0.6, 0.32, 0.6, 0.4], xf)
-			k.rect("tile_white", "y", 0.84, 1, [-0.6, -0.32, -0.52, 0.32], xf)
-			k.rect("tile_white", "y", 0.84, 1, [0.52, -0.32, 0.6, 0.32], xf)
-			k.rect("tile_white", "z", -0.32, 1, [-0.52, 0.7, 0.52, 0.84], xf)
-			k.rect("tile_white", "z", 0.32, -1, [-0.52, 0.7, 0.52, 0.84], xf)
-			k.rect("tile_white", "x", -0.52, 1, [-0.32, 0.7, 0.32, 0.84], xf)
-			k.rect("tile_white", "x", 0.52, -1, [-0.32, 0.7, 0.32, 0.84], xf)
-			k.rect("water_dark", "y", 0.7, 1, [-0.52, -0.32, 0.52, 0.32], xf)
-			k.color = Color(0.25, 0.45, 0.42)
-			k.lathe("glossy", [Vector2(0.06, 0), Vector2(0.08, 0.08), Vector2(0.075, 0.08)], 8, xf * Transform3D(Basis(), Vector3(0.3, 0.7, 0.1)), true)
-			k.rod("glossy", Vector3(0.3, 0.75, 0.1), Vector3(0.3, 0.78, 0.38), 0.012, 4, xf)
+			# A marble-topped washstand with a basin of dark water and a jug.
+			k.color = DARK_WOOD
+			k.box("wood_dark", Vector3(0, 0.42, -0.02), Vector3(1.0, 0.6, 0.46), xf)
+			_legs(k, "wood_dark", 1.0, 0.46, 0.12, 0.04, 0.05, xf)
+			k.box("wood_dark", Vector3(0, 0.92, -0.215), Vector3(1.0, 0.3, 0.03), xf)
+			k.color = Color(0.36, 0.3, 0.26)
+			for dx in [-0.25, 0.25]:
+				k.box("wood_dark", Vector3(dx, 0.48, 0.21), Vector3(0.44, 0.4, 0.01), xf, false, 16)
+			k.color = Color(0.82, 0.81, 0.78)
+			k.box("porcelain", Vector3(0, 0.745, 0.0), Vector3(1.04, 0.05, 0.52), xf)
 			k.color = Color.WHITE
-			k.add_box_shape(Vector3(0, 0.42, 0), Vector3(1.2, 0.84, 0.8), xf)
+			var bc := Vector3(-0.15, 0.77, 0.03)
+			k.lathe("porcelain", [Vector2(0.1, 0.0), Vector2(0.17, 0.05), Vector2(0.2, 0.1), Vector2(0.21, 0.11), Vector2(0.2, 0.11), Vector2(0.17, 0.07), Vector2(0.12, 0.03)], 14, xf * Transform3D(Basis(), bc), true, false, 1.0, false)
+			k.disc("water_dark", bc + Vector3(0, 0.075, 0), 0.182, Vector3.UP, 14, xf)
+			# the jug, with a blue band
+			var jc := Vector3(0.28, 0.77, 0.0)
+			k.color = Color(0.92, 0.92, 0.9)
+			k.lathe("porcelain", [Vector2(0.07, 0.0), Vector2(0.09, 0.06), Vector2(0.085, 0.14), Vector2(0.05, 0.2), Vector2(0.045, 0.24), Vector2(0.065, 0.27)], 10, xf * Transform3D(Basis(), jc), true)
+			k.color = Color(0.3, 0.4, 0.62)
+			k.lathe("porcelain", [Vector2(0.0915, 0.07), Vector2(0.0915, 0.095)], 10, xf * Transform3D(Basis(), jc))
+			k.color = Color(0.92, 0.92, 0.9)
+			k.rod("porcelain", jc + Vector3(-0.045, 0.23, 0.0), jc + Vector3(-0.12, 0.2, 0.0), 0.01, 4, xf)
+			k.rod("porcelain", jc + Vector3(-0.12, 0.2, 0.0), jc + Vector3(-0.085, 0.08, 0.0), 0.01, 4, xf)
+			k.color = Color.WHITE
+			k.add_box_shape(Vector3(0, 0.4, 0), Vector3(1.04, 0.8, 0.52), xf)
 		"sheet":
 			k.color = Color(0.84, 0.83, 0.79)
 			var sq: Vector3 = d.get("sq", Vector3(1.0, 1.0, 1.0))
@@ -926,46 +1040,49 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, 0.55, 0), Vector3(0.9, 1.1, 0.9), xf)
 		"keris_cabinet":
+			# A display case of cavalry sabres on red baize. One pair of hooks
+			# is empty.
 			k.color = DARK_WOOD
 			k.box("wood_dark", Vector3(0, 0.45, 0), Vector3(1.4, 0.9, 0.45), xf)
 			k.box("wood_dark", Vector3(0, 1.4, -0.2), Vector3(1.4, 1.0, 0.05), xf)
 			k.box("wood_dark", Vector3(0, 1.92, -0.05), Vector3(1.48, 0.08, 0.35), xf)
 			for sx in [-0.68, 0.68]:
 				k.box("wood_dark", Vector3(sx, 1.4, -0.05), Vector3(0.05, 1.0, 0.32), xf)
-			k.color = Color(0.25, 0.05, 0.05)
+			# the front frame the glass once sat in
+			k.box("wood_dark", Vector3(0, 0.93, 0.1), Vector3(1.36, 0.04, 0.03), xf)
+			k.box("wood_dark", Vector3(0, 1.865, 0.1), Vector3(1.36, 0.04, 0.03), xf)
+			k.color = Color(0.3, 0.05, 0.05)
 			k.box("fabric", Vector3(0, 1.4, -0.17), Vector3(1.3, 0.94, 0.01), xf, false, 16)
-			k.color = Color.WHITE
-			for i in 5:
-				var kx2 := -0.5 + i * 0.25
-				if i == 3:
-					k.color = Color(0.1, 0.1, 0.1)
-					k.box("plain", Vector3(kx2, 1.05, -0.12), Vector3(0.08, 0.06, 0.06), xf)
-					k.color = Color.WHITE
-					continue
-				k.color = Color(0.35, 0.22, 0.12)
-				k.box("wood_dark", Vector3(kx2, 1.05, -0.12), Vector3(0.08, 0.06, 0.06), xf)
-				k.color = Color(0.2, 0.2, 0.22)
-				for j in 7:
-					var off := 0.012 * (1.0 if j % 2 == 0 else -1.0)
-					k.box("iron", Vector3(kx2 + off, 1.13 + j * 0.06, -0.12), Vector3(0.025 - j * 0.002, 0.065, 0.006), xf)
-				k.color = Color(0.45, 0.3, 0.15)
-				k.box("wood_dark", Vector3(kx2, 1.62, -0.12), Vector3(0.05, 0.1, 0.04), xf)
+			for i in 4:
+				var sy := 1.08 + i * 0.22
+				k.color = Color(0.9, 0.8, 0.6)
+				for hx in [-0.4, 0.36]:
+					k.box("brass", Vector3(hx, sy - 0.03, -0.14), Vector3(0.02, 0.02, 0.05), xf)
+				if i != 2:
+					_sabre(k, xf * Transform3D(Basis(), Vector3(0.0, sy, -0.13)))
 			k.color = Color.WHITE
 			k.add_box_shape(Vector3(0, 0.95, 0), Vector3(1.4, 1.9, 0.45), xf)
 		"gong":
-			k.color = Color(0.45, 0.18, 0.12)
-			for sx in [-0.78, 0.78]:
-				k.box("wood_dark", Vector3(sx, 0.95, 0), Vector3(0.12, 1.9, 0.18), xf)
-				k.box("wood_dark", Vector3(sx, 0.05, 0), Vector3(0.24, 0.1, 0.5), xf)
-			k.box("wood_dark", Vector3(0, 1.85, 0), Vector3(1.8, 0.16, 0.18), xf)
-			k.color = Color(0.85, 0.65, 0.2)
-			k.box("wood_trim", Vector3(0, 1.98, 0), Vector3(1.5, 0.1, 0.1), xf)
+			# A dinner gong hung in a turned oak stand, its beater on a hook.
+			k.color = Color(0.55, 0.4, 0.3)
+			for sx in [-0.42, 0.42]:
+				k.lathe("wood_dark", [Vector2(0.04, 0.0), Vector2(0.035, 0.55), Vector2(0.045, 0.65), Vector2(0.03, 0.75), Vector2(0.03, 1.3)], 8, xf * Transform3D(Basis(), Vector3(sx, 0.06, 0)))
+				k.box("wood_dark", Vector3(sx, 0.03, 0), Vector3(0.12, 0.06, 0.44), xf)
+				k.sphere("wood_dark", Vector3(sx, 1.42, 0), 0.05, 3, 8, xf)
+			k.box("wood_dark", Vector3(0, 1.32, 0), Vector3(0.96, 0.07, 0.07), xf)
+			k.color = Color(0.25, 0.2, 0.15)
+			k.rod("plain", Vector3(-0.12, 1.29, 0), Vector3(-0.08, 1.15, 0), 0.005, 3, xf)
+			k.rod("plain", Vector3(0.12, 1.29, 0), Vector3(0.08, 1.15, 0), 0.005, 3, xf)
 			k.color = Color.WHITE
-			k.rod("plain", Vector3(-0.2, 1.77, 0), Vector3(-0.12, 1.42, 0), 0.008, 3, xf)
-			k.rod("plain", Vector3(0.2, 1.77, 0), Vector3(0.12, 1.42, 0), 0.008, 3, xf)
 			var gb := MeshKit.basis_to(Vector3.BACK)
-			k.lathe("brass", [Vector2(0.0, -0.03), Vector2(0.56, -0.03), Vector2(0.56, 0.05), Vector2(0.45, 0.06), Vector2(0.12, 0.06), Vector2(0.09, 0.13), Vector2(0.0, 0.14)], 16, xf * Transform3D(gb, Vector3(0, 0.9, 0)))
-			k.add_box_shape(Vector3(0, 1.0, 0), Vector3(1.8, 2.0, 0.4), xf)
+			k.lathe("brass", [Vector2(0.0, -0.02), Vector2(0.3, -0.02), Vector2(0.3, 0.03), Vector2(0.24, 0.04), Vector2(0.07, 0.04), Vector2(0.05, 0.08), Vector2(0.0, 0.085)], 16, xf * Transform3D(gb, Vector3(0, 0.86, 0)))
+			# the beater, hanging on the right post
+			k.color = Color(0.4, 0.3, 0.2)
+			k.rod("wood_dark", Vector3(0.47, 1.05, 0.04), Vector3(0.49, 0.76, 0.05), 0.01, 4, xf)
+			k.color = Color(0.5, 0.1, 0.08)
+			k.sphere("fabric", Vector3(0.49, 0.72, 0.05), 0.04, 3, 8, xf)
+			k.color = Color.WHITE
+			k.add_box_shape(Vector3(0, 0.7, 0), Vector3(1.0, 1.45, 0.45), xf)
 		"wine_rack":
 			k.color = Color(0.48, 0.38, 0.28)
 			k.box("wood_rough", Vector3(0, 1.0, -0.18), Vector3(2.4, 2.0, 0.04), xf, false, 16)
@@ -1344,8 +1461,10 @@ static func make_node(t: String, d: Dictionary, ctx: Dictionary) -> Node3D:
 			k.cylinder("wood_dark", Vector3(0, 0.25, 0), 0.015, 0.7, 5)
 			k.color = Color(0.82, 0.8, 0.74)
 			k.lathe("fabric", [Vector2(0.0, 0.9), Vector2(0.17, 0.92), Vector2(0.15, 1.05), Vector2(0.18, 1.28), Vector2(0.16, 1.42), Vector2(0.07, 1.5), Vector2(0.045, 1.56), Vector2(0.045, 1.62), Vector2(0.0, 1.64)], 12, Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.75)), Vector3.ZERO))
-			k.color = Color(0.32, 0.22, 0.14)
-			k.lathe("fabric", [Vector2(0.17, 0.92), Vector2(0.2, 0.6), Vector2(0.24, 0.2)], 12, Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.8)), Vector3.ZERO))
+			k.lathe("fabric", [Vector2(0.24, 0.2), Vector2(0.2, 0.6), Vector2(0.17, 0.92)], 12, Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.8)), Vector3.ZERO))
+			k.color = Color(0.93, 0.92, 0.88)
+			k.box("fabric", Vector3.ZERO, Vector3(0.22, 0.66, 0.008), Transform3D(Basis(Vector3.RIGHT, -0.085), Vector3(0, 0.56, 0.172)))
+			k.box("fabric", Vector3(0, 1.2, 0.138), Vector3(0.16, 0.2, 0.008))
 			k.color = Color.WHITE
 			var mi7 := MeshInstance3D.new()
 			mi7.mesh = k.to_mesh()
@@ -1424,9 +1543,10 @@ static func item_mesh(item: String) -> ArrayMesh:
 			k.box("iron", Vector3(0, 0.02, -0.22), Vector3(0.04, 0.04, 0.05))
 			k.color = Color.WHITE
 		"bedong":
-			k.color = Color(0.55, 0.38, 0.22)
+			# the christening blanket, rolled up and tied with ribbons
+			k.color = Color(0.86, 0.83, 0.74)
 			k.sphere("fabric", Vector3(0, 0.08, 0), 0.22, 6, 10, Transform3D.IDENTITY, Vector3(0.45, 0.35, 1.0))
-			k.color = Color(0.3, 0.18, 0.1)
+			k.color = Color(0.62, 0.66, 0.74)
 			k.lathe("fabric", [Vector2(0.1, -0.01), Vector2(0.105, 0.01)], 10, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.08, 0.05)))
 			k.lathe("fabric", [Vector2(0.09, -0.01), Vector2(0.095, 0.01)], 10, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.08, -0.08)))
 			k.color = Color.WHITE

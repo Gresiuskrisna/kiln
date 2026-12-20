@@ -11,6 +11,15 @@ func _ready() -> void:
 	UITheme.full_rect(self)
 	theme = UITheme.theme()
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_build()
+	# deferred: the language button that fired this is still in its handler
+	Lang.changed.connect(func(): _build.call_deferred())
+
+
+func _build() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
 	add_child(UITheme.dim_bg(0.82))
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(900, 620)
@@ -18,7 +27,7 @@ func _ready() -> void:
 	add_child(panel)
 	var v := VBoxContainer.new()
 	panel.add_child(v)
-	var title := UITheme.label("PENGATURAN", 44, UITheme.GOLD, "sc", HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UITheme.label(tr("SETTINGS"), 44, UITheme.GOLD, "sc", HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(title)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -28,23 +37,25 @@ func _ready() -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 14)
 	scroll.add_child(rows)
-	_section(rows, "Suara")
-	_slider(rows, "Volume utama", Settings.master_volume, 0.0, 1.0, func(x): Settings.master_volume = x)
-	_slider(rows, "Musik", Settings.music_volume, 0.0, 1.0, func(x): Settings.music_volume = x)
-	_slider(rows, "Efek & suasana", Settings.sfx_volume, 0.0, 1.0, func(x): Settings.sfx_volume = x)
-	_section(rows, "Kontrol")
-	_slider(rows, "Sensitivitas kamera", Settings.sensitivity, 0.3, 2.5, func(x): Settings.sensitivity = x)
-	_toggle(rows, "Balik sumbu vertikal", Settings.invert_y, func(x): Settings.invert_y = x)
-	_toggle(rows, "Getar", Settings.vibration, func(x): Settings.vibration = x)
-	_section(rows, "Tampilan")
-	_slider(rows, "Kecerahan", Settings.brightness, 0.6, 1.6, func(x): Settings.brightness = x)
-	_choice(rows, "Kualitas grafis", Settings.QUALITY_NAMES, Settings.quality, func(i): Settings.quality = i)
-	rows.add_child(_note("Tinggi & Ultra: tepi halus (anti-alias); Ultra: resolusi penuh dan efek lensa. Resolusi menyesuaikan otomatis agar tetap lancar."))
-	_choice(rows, "Batas FPS", ["60", "30"], Settings.fps_cap, func(i): Settings.fps_cap = i)
-	rows.add_child(_note("30 FPS: lebih stabil dan HP tidak cepat panas pada sesi main yang lama."))
-	_toggle(rows, "Subtitle", Settings.subtitles, func(x): Settings.subtitles = x)
-	_toggle(rows, "Tampilkan FPS", Settings.show_fps, func(x): Settings.show_fps = x)
-	var back := UITheme.button("KEMBALI", close, 30, 300)
+	# Both names, so a wrong choice can always be undone.
+	_choice(rows, "Language / Bahasa", Lang.NAMES, Settings.lang_index(), func(i): Settings.language = i, 250)
+	_section(rows, tr("Sound"))
+	_slider(rows, tr("Master volume"), Settings.master_volume, 0.0, 1.0, func(x): Settings.master_volume = x)
+	_slider(rows, tr("Music"), Settings.music_volume, 0.0, 1.0, func(x): Settings.music_volume = x)
+	_slider(rows, tr("Effects & ambience"), Settings.sfx_volume, 0.0, 1.0, func(x): Settings.sfx_volume = x)
+	_section(rows, tr("Controls"))
+	_slider(rows, tr("Look sensitivity"), Settings.sensitivity, 0.3, 2.5, func(x): Settings.sensitivity = x)
+	_toggle(rows, tr("Invert vertical look"), Settings.invert_y, func(x): Settings.invert_y = x)
+	_toggle(rows, tr("Vibration"), Settings.vibration, func(x): Settings.vibration = x)
+	_section(rows, tr("Display"))
+	_slider(rows, tr("Brightness"), Settings.brightness, 0.6, 1.6, func(x): Settings.brightness = x)
+	_choice(rows, tr("Graphics quality"), Settings.QUALITY_NAMES, Settings.quality, func(i): Settings.quality = i)
+	rows.add_child(_note(tr("High & Ultra: smooth edges (anti-aliasing); Ultra: full resolution and a lens effect. The resolution adjusts itself to keep the game smooth.")))
+	_choice(rows, tr("FPS limit"), ["60", "30"], Settings.fps_cap, func(i): Settings.fps_cap = i)
+	rows.add_child(_note(tr("30 FPS: steadier, and the phone stays cooler through long sessions.")))
+	_toggle(rows, tr("Subtitles"), Settings.subtitles, func(x): Settings.subtitles = x)
+	_toggle(rows, tr("Show FPS"), Settings.show_fps, func(x): Settings.show_fps = x)
+	var back := UITheme.button(tr("BACK"), close, 30, 300)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(back)
 	back.grab_focus.call_deferred()
@@ -112,27 +123,28 @@ func _toggle(parent: Control, text: String, value: bool, setter: Callable) -> vo
 	var b := Button.new()
 	b.toggle_mode = true
 	b.button_pressed = value
-	b.text = "NYALA" if value else "MATI"
+	b.text = tr("ON") if value else tr("OFF")
 	b.custom_minimum_size = Vector2(180, 56)
 	b.add_theme_font_size_override("font_size", 26)
 	b.toggled.connect(func(on):
 		Audio.ui("ui_click")
-		b.text = "NYALA" if on else "MATI"
+		b.text = tr("ON") if on else tr("OFF")
 		setter.call(on)
 		Settings.apply())
 	h.add_child(b)
 
 
-func _choice(parent: Control, text: String, options: Array, current: int, setter: Callable) -> void:
+## options are English (or names that stay as they are) and are shown through tr().
+func _choice(parent: Control, text: String, options: Array, current: int, setter: Callable, w := 0) -> void:
 	var h := _row(parent, text)
 	var g := ButtonGroup.new()
 	for i in options.size():
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = g
-		b.text = options[i]
+		b.text = tr(options[i])
 		b.button_pressed = i == current
-		b.custom_minimum_size = Vector2(150 if options.size() <= 3 else 118, 56)
+		b.custom_minimum_size = Vector2(w if w > 0 else (150 if options.size() <= 3 else 118), 56)
 		b.add_theme_font_size_override("font_size", 24 if options.size() <= 3 else 22)
 		var idx: int = i
 		b.pressed.connect(func():

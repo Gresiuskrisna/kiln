@@ -306,7 +306,7 @@ func toggle_flashlight() -> void:
 	if dead or climbing:
 		return
 	if not flashlight_on and Game.state["battery"] <= 0.0 and not Game.use_battery():
-		Game.subtitle.emit("Baterai habis.", 2.0)
+		Game.subtitle.emit(tr("The battery is dead."), 2.0)
 		Audio.play("flashlight_click", -8.0, "SFX", 0.8)
 		return
 	flashlight_on = not flashlight_on
@@ -320,7 +320,7 @@ func toggle_nv() -> void:
 	if not Game.has_item("camera"):
 		return
 	if not nv_on and Game.state["battery"] <= 0.0 and not Game.use_battery():
-		Game.subtitle.emit("Baterai habis.", 2.0)
+		Game.subtitle.emit(tr("The battery is dead."), 2.0)
 		return
 	nv_on = not nv_on
 	Audio.play("camera_beep", -6.0)
@@ -531,7 +531,7 @@ func _update_battery(delta: float) -> void:
 				nv_on = false
 				if world:
 					world.set_nv(false)
-			Game.subtitle.emit("Baterai habis. Cari baterai cadangan.", 3.0)
+			Game.subtitle.emit(tr("The battery is dead. Find a spare one."), 3.0)
 		return
 	Game.state["battery"] = b
 

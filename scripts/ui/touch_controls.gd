@@ -33,18 +33,18 @@ func _buttons() -> Array:
 	var hiding := player.is_hiding
 	var tgt := player.target != null and not player.controls_locked
 	if tgt or hiding:
-		var lab := "KELUAR" if hiding else player.target.get_action()
+		var lab: String = tr("LEAVE") if hiding else player.target.get_action()
 		out.append({"id": "interact", "p": Vector2(w - 265, h - 285), "r": 82.0, "t": lab, "hi": true})
 	if hiding:
-		out.append({"id": "breath", "p": Vector2(w - 125, h - 135), "r": 76.0, "t": "TAHAN\nNAPAS", "hi": player.holding_breath})
+		out.append({"id": "breath", "p": Vector2(w - 125, h - 135), "r": 76.0, "t": tr("HOLD\nBREATH"), "hi": player.holding_breath})
 	else:
-		out.append({"id": "sprint", "p": Vector2(w - 125, h - 135), "r": 72.0, "t": "LARI", "hi": player.sprinting})
-		out.append({"id": "crouch", "p": Vector2(w - 290, h - 100), "r": 56.0, "t": "JONGKOK", "hi": player.crouching})
-	out.append({"id": "light", "p": Vector2(w - 100, h - 320), "r": 54.0, "t": "SENTER", "hi": player.flashlight_on})
+		out.append({"id": "sprint", "p": Vector2(w - 125, h - 135), "r": 72.0, "t": tr("RUN"), "hi": player.sprinting})
+		out.append({"id": "crouch", "p": Vector2(w - 290, h - 100), "r": 56.0, "t": tr("CROUCH"), "hi": player.crouching})
+	out.append({"id": "light", "p": Vector2(w - 100, h - 320), "r": 54.0, "t": tr("LIGHT"), "hi": player.flashlight_on})
 	if Game.has_item("camera"):
-		out.append({"id": "cam", "p": Vector2(w - 100, h - 452), "r": 54.0, "t": "KAMERA", "hi": player.nv_on})
+		out.append({"id": "cam", "p": Vector2(w - 100, h - 452), "r": 54.0, "t": tr("CAMERA"), "hi": player.nv_on})
 	out.append({"id": "pause", "p": Vector2(w - 62, 58), "r": 40.0, "t": "II", "hi": false})
-	out.append({"id": "bag", "p": Vector2(w - 162, 58), "r": 40.0, "t": "TAS", "hi": false})
+	out.append({"id": "bag", "p": Vector2(w - 162, 58), "r": 40.0, "t": tr("BAG"), "hi": false})
 	return out
 
 
@@ -180,7 +180,7 @@ func _draw() -> void:
 		kp = jo + off.limit_length(JOY_R)
 	draw_circle(kp, 44, Color(0.9, 0.86, 0.78, 0.32 if active else 0.12))
 	if active and _held.has("joy_sprint"):
-		draw_string(_font, jo + Vector2(-40, -JOY_R - 18), "LARI", HORIZONTAL_ALIGNMENT_CENTER, 80, 22, Color(1, 0.85, 0.7, 0.8))
+		draw_string(_font, jo + Vector2(-40, -JOY_R - 18), tr("RUN"), HORIZONTAL_ALIGNMENT_CENTER, 80, 22, Color(1, 0.85, 0.7, 0.8))
 	# buttons
 	for b in _buttons():
 		var p: Vector2 = b["p"]

@@ -531,7 +531,7 @@ func _ambient_sounds(delta: float, dist: float) -> void:
 	_jasmine_t -= delta
 	if _jasmine_t <= 0.0 and dist < 9.0 and not on_screen and state != S.CHASE:
 		_jasmine_t = randf_range(50.0, 90.0)
-		Game.subtitle.emit("(Tercium bau melati...)", 3.0)
+		Game.subtitle.emit(tr("(A smell of lilies...)"), 3.0)
 
 
 # ---------------------------------------------------------------- states

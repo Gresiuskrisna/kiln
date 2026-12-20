@@ -1,6 +1,6 @@
 class_name HouseData
 extends RefCounted
-## The Wiryodiningrat house, described as data. Coordinates in metres.
+## The Holloway House, described as data. Coordinates in metres.
 ## x = east, z = south (front of the house faces +z), y = up.
 ## Prop rotation "r" is in degrees around Y; 0 means the prop's front faces +z.
 
@@ -21,43 +21,43 @@ const PLAYER_START := [0.0, 31.5, 0.0]  # x, z, yaw (deg; 0 = facing -z, toward 
 
 # id, name, floor, rect [x1, z1, x2, z2], wall, floor, ceiling, flags
 const ROOMS := [
-	{"id": "foyer", "name": "Aula Depan", "f": "L1", "rect": [-5, 3, 5, 11], "wall": "wallpaper_cream", "floor": "tile_check", "ceil": "plaster", "wainscot": true},
-	{"id": "living", "name": "Ruang Keluarga", "f": "L1", "rect": [-15, 3, -5, 11], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "dining", "name": "Ruang Makan", "f": "L1", "rect": [5, 3, 15, 11], "wall": "wallpaper_red", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "hall1", "name": "Lorong Bawah", "f": "L1", "rect": [-15, 0, 15, 3], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "library", "name": "Perpustakaan", "f": "L1", "rect": [-15, -6, -6, 0], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "bath1", "name": "Kamar Mandi", "f": "L1", "rect": [-15, -11, -10, -6], "wall": "tile_white", "floor": "tile_check", "ceil": "plaster"},
-	{"id": "servant", "name": "Kamar Abdi", "f": "L1", "rect": [-10, -11, 0, -6], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
-	{"id": "music", "name": "Ruang Musik", "f": "L1", "rect": [-6, -6, 0, 0], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "safe": true},
-	{"id": "gudang", "name": "Gudang", "f": "L1", "rect": [0, -11, 5, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
-	{"id": "kitchen", "name": "Dapur", "f": "L1", "rect": [5, -11, 15, 0], "wall": "tile_white", "floor": "tile_check", "ceil": "plaster"},
+	{"id": "foyer", "name": "Entrance Hall", "f": "L1", "rect": [-5, 3, 5, 11], "wall": "wallpaper_cream", "floor": "tile_check", "ceil": "plaster", "wainscot": true},
+	{"id": "living", "name": "Drawing Room", "f": "L1", "rect": [-15, 3, -5, 11], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "dining", "name": "Dining Room", "f": "L1", "rect": [5, 3, 15, 11], "wall": "wallpaper_red", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "hall1", "name": "Ground Floor Hall", "f": "L1", "rect": [-15, 0, 15, 3], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "library", "name": "Library", "f": "L1", "rect": [-15, -6, -6, 0], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "bath1", "name": "Bathroom", "f": "L1", "rect": [-15, -11, -10, -6], "wall": "tile_white", "floor": "tile_check", "ceil": "plaster"},
+	{"id": "servant", "name": "Maid's Room", "f": "L1", "rect": [-10, -11, 0, -6], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "music", "name": "Music Room", "f": "L1", "rect": [-6, -6, 0, 0], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "safe": true},
+	{"id": "gudang", "name": "Storeroom", "f": "L1", "rect": [0, -11, 5, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "kitchen", "name": "Kitchen", "f": "L1", "rect": [5, -11, 15, 0], "wall": "tile_white", "floor": "tile_check", "ceil": "plaster"},
 
-	{"id": "galeri", "name": "Galeri", "f": "L2", "rect": [-5, 3, 5, 11], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "putri", "name": "Kamar Ndoro Putri", "f": "L2", "rect": [-15, 3, -5, 11], "wall": "wallpaper_red", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "nursery", "name": "Kamar Bayi", "f": "L2", "rect": [5, 3, 10, 11], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster"},
-	{"id": "guest", "name": "Kamar Tamu", "f": "L2", "rect": [10, 3, 15, 11], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster", "safe": true},
-	{"id": "hall2", "name": "Lorong Atas", "f": "L2", "rect": [-15, 0, 15, 3], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
-	{"id": "darsono", "name": "Kamar Darsono", "f": "L2", "rect": [-15, -11, -8, 0], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster"},
-	{"id": "sewing", "name": "Ruang Jahit", "f": "L2", "rect": [-8, -6, -4, 0], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster"},
-	{"id": "bath2", "name": "Kamar Mandi Atas", "f": "L2", "rect": [-8, -11, -4, -6], "wall": "tile_white", "floor": "tile_check", "ceil": "plaster"},
-	{"id": "storage2", "name": "Gudang Atas", "f": "L2", "rect": [-4, -11, 3, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
-	{"id": "pusaka", "name": "Ruang Pusaka", "f": "L2", "rect": [3, -11, 15, 0], "wall": "wallpaper_red", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "galeri", "name": "Gallery", "f": "L2", "rect": [-5, 3, 5, 11], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "putri", "name": "Mrs. Holloway's Bedroom", "f": "L2", "rect": [-15, 3, -5, 11], "wall": "wallpaper_red", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "nursery", "name": "Nursery", "f": "L2", "rect": [5, 3, 10, 11], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster"},
+	{"id": "guest", "name": "Guest Room", "f": "L2", "rect": [10, 3, 15, 11], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster", "safe": true},
+	{"id": "hall2", "name": "Upper Hall", "f": "L2", "rect": [-15, 0, 15, 3], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
+	{"id": "darsono", "name": "Edward's Room", "f": "L2", "rect": [-15, -11, -8, 0], "wall": "wallpaper_green", "floor": "wood_floor", "ceil": "plaster"},
+	{"id": "sewing", "name": "Sewing Room", "f": "L2", "rect": [-8, -6, -4, 0], "wall": "wallpaper_cream", "floor": "wood_floor", "ceil": "plaster"},
+	{"id": "bath2", "name": "Upstairs Bathroom", "f": "L2", "rect": [-8, -11, -4, -6], "wall": "tile_white", "floor": "tile_check", "ceil": "plaster"},
+	{"id": "storage2", "name": "Box Room", "f": "L2", "rect": [-4, -11, 3, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "pusaka", "name": "Trophy Room", "f": "L2", "rect": [3, -11, 15, 0], "wall": "wallpaper_red", "floor": "wood_floor", "ceil": "plaster", "wainscot": true},
 
-	{"id": "cellar", "name": "Gudang Bawah Tanah", "f": "B", "rect": [-1, -11, 8, -3], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
-	{"id": "generator", "name": "Ruang Mesin", "f": "B", "rect": [8, -11, 15, -3], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
-	{"id": "bhall", "name": "Lorong Bawah Tanah", "f": "B", "rect": [-1, -3, 15, 0], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
-	{"id": "bstore", "name": "Ruang Simpan", "f": "B", "rect": [-1, 0, 10, 3], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
-	{"id": "cell", "name": "Sel", "f": "B", "rect": [10, 0, 15, 3], "wall": "brick", "floor": "concrete", "ceil": "plaster_dark"},
-	{"id": "kiln", "name": "Ruang Tungku", "f": "B", "rect": [-10, -11, -1, 3], "wall": "brick_soot", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "cellar", "name": "Cellar", "f": "B", "rect": [-1, -11, 8, -3], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "generator", "name": "Generator Room", "f": "B", "rect": [8, -11, 15, -3], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "bhall", "name": "Cellar Passage", "f": "B", "rect": [-1, -3, 15, 0], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "bstore", "name": "Cellar Store", "f": "B", "rect": [-1, 0, 10, 3], "wall": "stone", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "cell", "name": "Cell", "f": "B", "rect": [10, 0, 15, 3], "wall": "brick", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "kiln", "name": "Kiln Room", "f": "B", "rect": [-10, -11, -1, 3], "wall": "brick_soot", "floor": "concrete", "ceil": "plaster_dark"},
 
-	{"id": "attic", "name": "Loteng", "f": "AT", "rect": [-5, -7, 4, -1], "wall": "wood_rough", "floor": "wood_rough", "ceil": "wood_rough"},
+	{"id": "attic", "name": "Attic", "f": "AT", "rect": [-5, -7, 4, -1], "wall": "wood_rough", "floor": "wood_rough", "ceil": "wood_rough"},
 
-	# Gandhok (servants' wing), across the walkway from the lower hall.
-	{"id": "lorong_g", "name": "Lorong Gandhok", "f": "L1", "rect": [-34, 0, -22, 3], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
-	{"id": "darmi", "name": "Kamar Mbok Darmi", "f": "L1", "rect": [-34, 3, -28, 9], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster", "safe": true},
-	{"id": "pawon_g", "name": "Pawon", "f": "L1", "rect": [-28, 3, -22, 9], "wall": "brick_soot", "floor": "concrete", "ceil": "plaster_dark"},
-	{"id": "mirah", "name": "Kamar Mirah", "f": "L1", "rect": [-34, -6, -28, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
-	{"id": "lumbung", "name": "Lumbung", "f": "L1", "rect": [-28, -6, -22, 0], "wall": "wood_rough", "floor": "wood_rough", "ceil": "wood_rough"},
+	# The servants' wing, across the covered walkway from the lower hall.
+	{"id": "lorong_g", "name": "Servants' Passage", "f": "L1", "rect": [-34, 0, -22, 3], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "darmi", "name": "Mrs. Hale's Room", "f": "L1", "rect": [-34, 3, -28, 9], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster", "safe": true},
+	{"id": "pawon_g", "name": "Servants' Kitchen", "f": "L1", "rect": [-28, 3, -22, 9], "wall": "brick_soot", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "mirah", "name": "Rose's Room", "f": "L1", "rect": [-34, -6, -28, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "lumbung", "name": "Grain Store", "f": "L1", "rect": [-28, -6, -22, 0], "wall": "wood_rough", "floor": "wood_rough", "ceil": "wood_rough"},
 ]
 
 # Doors: floor, centre along the wall (x or z), the wall line, axis "x" = wall runs along x.
@@ -102,9 +102,15 @@ const DOORS := [
 	{"id": "kiln", "f": "B", "x": -1.0, "z": -1.5, "axis": "z", "w": 1.3, "kind": "iron", "lock": "tungku"},
 ]
 
-const LOCK_NAMES := {"melati": "Melati", "kamboja": "Kamboja", "kenanga": "Kenanga", "tungku": "Tungku"}
+## What a carved door says when it will not open (English; shown through tr()).
+const LOCK_TEXT := {
+	"melati": "Locked. A lily is carved into the door.",
+	"kamboja": "Locked. A poppy is carved into the door.",
+	"kenanga": "Locked. Ivy leaves are carved into the door.",
+}
 const LOCK_KEYS := {"melati": "key_melati", "kamboja": "key_kamboja", "kenanga": "key_kenanga", "tungku": "key_tungku"}
-const LOCK_COLORS := {"melati": Color(0.95, 0.95, 0.88), "kamboja": Color(0.95, 0.78, 0.45), "kenanga": Color(0.78, 0.82, 0.35), "tungku": Color(0.3, 0.3, 0.3)}
+## Lily white, poppy red, ivy green.
+const LOCK_COLORS := {"melati": Color(0.95, 0.95, 0.88), "kamboja": Color(0.78, 0.13, 0.1), "kenanga": Color(0.3, 0.55, 0.26), "tungku": Color(0.3, 0.3, 0.3)}
 
 # Windows on the outer walls: floor, position on the wall line, axis.
 const WINDOWS := [

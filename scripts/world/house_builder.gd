@@ -769,7 +769,7 @@ func _annex_roof() -> void:
 	k.box("wood_dark", Vector3(xc, eave - 0.05, ez0), Vector3(ex1 - ex0, 0.2, 0.05))
 	k.box("wood_dark", Vector3(ex0, eave - 0.05, (ez0 + ez1) * 0.5), Vector3(0.05, 0.2, ez1 - ez0))
 	k.box("wood_dark", Vector3(ex1, eave - 0.05, (ez0 + ez1) * 0.5), Vector3(0.05, 0.2, ez1 - ez0))
-	# the pawon's smoke stack, on the south slope
+	# the servants' range chimney, on the south slope
 	var sx := -26.4
 	var sz := 8.2
 	var base_y := eave + (ez1 - sz) * tan(deg_to_rad(pitch)) - 0.3
@@ -896,8 +896,8 @@ func build_yard() -> void:
 	k.box("iron", Vector3(0, gx + 1.0, z1), Vector3(3.6, 0.06, 0.05))
 	k.box("iron", Vector3(0, gx + 1.9, z1), Vector3(3.6, 0.06, 0.05))
 	k.add_box_shape(Vector3(0, gx + 1.1, z1), Vector3(3.8, 2.2, 0.2))
-	# bamboo side fences: keep the back yard closed off
-	k.color = Color(0.72, 0.62, 0.38)
+	# close-boarded side fences of weathered oak: keep the back yard closed off
+	k.color = Color(0.46, 0.41, 0.35)
 	var ar: Array = HouseData.ANNEX_RECT
 	for seg in [[15.1, x1], [-15.1, float(ar[2]) - T], [float(ar[0]) - T, x0]]:
 		var fa: float = seg[0]
@@ -907,19 +907,19 @@ func build_yard() -> void:
 		var cnt := int(absf(fb - fa) / 1.5)
 		for i in cnt + 1:
 			var px: float = fa + (fb - fa) * float(i) / cnt
-			k.cylinder("wood_rough", Vector3(px, gx, 0.0), 0.06, 2.3, 6)
+			k.box("wood_rough", Vector3(px, gx + 1.15, 0.0), Vector3(0.11, 2.3, 0.18))
 	k.color = Color.WHITE
 	# trees
-	_banyan(k, Vector3(-14.0, gx, 22.0))
-	_kamboja(k, Vector3(12.5, gx, 21.0), 1.0)
-	_kamboja(k, Vector3(17.5, gx, 28.5), 0.85)
-	_kamboja(k, Vector3(-7.0, gx, 29.5), 0.75)
-	_kamboja(k, Vector3(-20.0, gx, 6.0), 0.9)
-	_kamboja(k, Vector3(16.0, gx, -26.0), 1.0)
-	_kamboja(k, Vector3(-12.0, gx, -22.0), 0.9)
-	_kamboja(k, Vector3(-37.0, gx, 15.5), 0.85)
-	_banyan(k, Vector3(-30.0, gx, -21.0))
-	# old graves under the back kamboja
+	_oak(k, Vector3(-14.0, gx, 22.0), 1.0)
+	_yew(k, Vector3(12.5, gx, 21.0), 1.0)
+	_yew(k, Vector3(17.5, gx, 28.5), 0.85)
+	_yew(k, Vector3(-7.0, gx, 29.5), 0.75)
+	_yew(k, Vector3(-20.0, gx, 6.0), 0.9)
+	_yew(k, Vector3(16.0, gx, -26.0), 1.1)
+	_yew(k, Vector3(-12.0, gx, -22.0), 0.9)
+	_yew(k, Vector3(-37.0, gx, 15.5), 0.85)
+	_oak(k, Vector3(-30.0, gx, -21.0), 0.9)
+	# old graves under the back yew
 	for gp in [Vector3(13.5, gx, -24.0), Vector3(15.3, gx, -23.2), Vector3(17.6, gx, -22.8)]:
 		k.box("plinth", gp + Vector3(0, 0.12, 0), Vector3(0.9, 0.24, 1.8), Transform3D.IDENTITY, true)
 		k.box("plinth", gp + Vector3(0, 0.45, -0.75), Vector3(0.4, 0.66, 0.12))
@@ -954,44 +954,47 @@ func _yard_wall(k: MeshKit, mat: String, a: Vector3, b: Vector3, h: float, t: fl
 	k.box("plinth", c + Vector3(0, h * 0.5 + 0.05, 0), cap, Transform3D.IDENTITY, false, 63 & ~8)
 
 
-func _banyan(k: MeshKit, p: Vector3) -> void:
-	k.color = Color(0.42, 0.38, 0.33)
-	k.lathe("wood_rough", [Vector2(1.5, 0), Vector2(1.0, 0.8), Vector2(0.85, 3.0), Vector2(0.7, 5.5), Vector2(0.4, 7.0)], 12, Transform3D(Basis(), p))
-	k.add_box_shape(p + Vector3(0, 2.5, 0), Vector3(2.0, 5.0, 2.0))
-	for i in 9:
-		var a := i * TAU / 9.0 + rng.randf() * 0.4
-		var top := p + Vector3(cos(a) * rng.randf_range(2.0, 5.5), rng.randf_range(4.8, 6.4), sin(a) * rng.randf_range(2.0, 5.5))
-		k.rod("wood_rough", p + Vector3(cos(a) * 0.4, 5.0, sin(a) * 0.4), top, 0.22, 6)
-	# hanging aerial roots
-	for i in 26:
-		var a2 := rng.randf() * TAU
-		var r2 := rng.randf_range(1.0, 5.0)
-		var tp := p + Vector3(cos(a2) * r2, rng.randf_range(5.0, 6.2), sin(a2) * r2)
-		k.rod("wood_rough", tp, tp + Vector3(rng.randf_range(-0.2, 0.2), -rng.randf_range(2.5, 5.6), rng.randf_range(-0.2, 0.2)), 0.03, 4)
-	k.color = Color.WHITE
-	for i in 10:
-		var a3 := rng.randf() * TAU
-		var r3 := rng.randf_range(0.0, 5.0)
-		var cp := p + Vector3(cos(a3) * r3, rng.randf_range(6.3, 8.6), sin(a3) * r3)
-		k.sphere("leaf", cp, rng.randf_range(1.8, 3.0), 4, 7, Transform3D.IDENTITY, Vector3(1.2, 0.55, 1.2))
-
-
-func _kamboja(k: MeshKit, p: Vector3, s: float) -> void:
-	k.color = Color(0.5, 0.47, 0.42)
-	k.lathe("wood_rough", [Vector2(0.28 * s, 0), Vector2(0.2 * s, 1.6 * s), Vector2(0.16 * s, 2.4 * s)], 8, Transform3D(Basis(), p))
-	k.add_box_shape(p + Vector3(0, 1.0, 0), Vector3(0.5 * s, 2.0, 0.5 * s))
-	var tips := []
+## An old oak, nearly bare: a short thick trunk, heavy crooked limbs that
+## fork into thinner branches, and a few dark clumps of leaves left.
+func _oak(k: MeshKit, p: Vector3, s: float) -> void:
+	k.color = Color(0.4, 0.37, 0.33)
+	k.lathe("wood_rough", [Vector2(0.8 * s, 0), Vector2(0.58 * s, 0.5 * s), Vector2(0.5 * s, 2.0 * s), Vector2(0.44 * s, 3.1 * s), Vector2(0.3 * s, 3.6 * s)], 10, Transform3D(Basis(), p))
+	k.add_box_shape(p + Vector3(0, 2.0, 0), Vector3(1.1 * s, 4.0, 1.1 * s))
+	var ends := []
 	for i in 6:
 		var a := i * TAU / 6.0 + rng.randf() * 0.5
-		var tip := p + Vector3(cos(a) * rng.randf_range(1.0, 2.2) * s, rng.randf_range(2.8, 4.0) * s, sin(a) * rng.randf_range(1.0, 2.2) * s)
-		k.rod("wood_rough", p + Vector3(0, 2.3 * s, 0), tip, 0.08 * s, 5)
-		tips.append(tip)
-	k.color = Color.WHITE
-	for tip in tips:
-		k.sphere("leaf", tip + Vector3(0, 0.25, 0), rng.randf_range(0.7, 1.1) * s, 3, 6, Transform3D.IDENTITY, Vector3(1.3, 0.6, 1.3))
-		# pale flowers
-		k.color = Color(0.95, 0.92, 0.82)
+		var root := p + Vector3(cos(a) * 0.2, rng.randf_range(2.9, 3.5), sin(a) * 0.2) * s
+		var elbow := p + Vector3(cos(a) * rng.randf_range(1.6, 2.4), rng.randf_range(4.4, 5.2), sin(a) * rng.randf_range(1.6, 2.4)) * s
+		k.rod("wood_rough", root, elbow, 0.2 * s, 6)
 		for j in 3:
-			var fp: Vector3 = tip + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.3, 0.7), rng.randf_range(-0.6, 0.6)) * s
-			k.box("plain", fp, Vector3(0.09, 0.05, 0.09))
-		k.color = Color.WHITE
+			var a2 := a + rng.randf_range(-0.7, 0.7)
+			var tip := elbow + Vector3(cos(a2) * rng.randf_range(1.2, 2.6), rng.randf_range(0.4, 2.0), sin(a2) * rng.randf_range(1.2, 2.6)) * s
+			k.rod("wood_rough", elbow, tip, 0.07 * s, 5)
+			for m in 2:
+				var tw := tip + Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.1, 0.9), rng.randf_range(-0.9, 0.9)) * s
+				k.rod("wood_rough", tip, tw, 0.022 * s, 3)
+			ends.append(tip)
+	k.color = Color(0.3, 0.34, 0.27)
+	for i in 8:
+		var cp: Vector3 = ends[rng.randi() % ends.size()]
+		k.sphere("leaf", cp + Vector3(0, 0.2, 0), rng.randf_range(0.6, 1.0) * s, 3, 6, Transform3D.IDENTITY, Vector3(1.3, 0.6, 1.3))
+	k.color = Color.WHITE
+
+
+## A churchyard yew: a short fluted red-brown trunk under a dense, dark,
+## ragged cone of needles.
+func _yew(k: MeshKit, p: Vector3, s: float) -> void:
+	k.color = Color(0.45, 0.32, 0.26)
+	k.lathe("wood_rough", [Vector2(0.38 * s, 0), Vector2(0.28 * s, 0.6 * s), Vector2(0.24 * s, 1.6 * s)], 8, Transform3D(Basis(), p))
+	# the skirt of needles hangs low: keep the player out of it
+	k.add_box_shape(p + Vector3(0, 1.2, 0), Vector3(2.4 * s, 2.4, 2.4 * s))
+	k.color = Color(0.34, 0.42, 0.34)
+	var tiers := [[1.5, 1.7], [2.6, 1.45], [3.6, 1.1], [4.5, 0.7], [5.2, 0.35]]
+	for t in tiers:
+		var h: float = t[0]
+		var r: float = t[1]
+		for n in 3:
+			var a := rng.randf() * TAU
+			var off := Vector3(cos(a), 0.0, sin(a)) * r * 0.25
+			k.sphere("leaf", p + (Vector3(0, h, 0) + off) * s, r * rng.randf_range(0.8, 1.0) * s, 4, 7, Transform3D.IDENTITY, Vector3(1.0, 0.75, 1.0))
+	k.color = Color.WHITE

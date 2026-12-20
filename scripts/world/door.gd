@@ -148,30 +148,30 @@ func _process(delta: float) -> void:
 func prompt() -> String:
 	if lock != "":
 		if HouseData.LOCK_KEYS.has(lock) and Game.has_item(HouseData.LOCK_KEYS[lock]):
-			return "Buka dengan " + Game.ITEMS[HouseData.LOCK_KEYS[lock]]["name"]
-		return "Terkunci"
-	return "Tutup pintu" if is_open else "Buka pintu"
+			return tr("Unlock with %s") % tr(Game.ITEMS[HouseData.LOCK_KEYS[lock]]["name"])
+		return tr("Locked")
+	return tr("Close the door") if is_open else tr("Open the door")
 
 
 func action_label() -> String:
 	if lock != "":
 		if HouseData.LOCK_KEYS.has(lock) and Game.has_item(HouseData.LOCK_KEYS[lock]):
-			return "BUKA"
-		return "PERIKSA"
-	return "TUTUP" if is_open else "BUKA"
+			return tr("UNLOCK")
+		return tr("EXAMINE")
+	return tr("CLOSE") if is_open else tr("OPEN")
 
 
 func locked_text() -> String:
 	match lock:
 		"front":
-			return Game.INSPECT["front_door"]
+			return tr(Game.INSPECT["front_door"])
 		"back":
-			return Game.INSPECT["back_door"]
+			return tr(Game.INSPECT["back_door"])
 		"tungku":
-			return "Pintu besi berkarat dengan gembok besar. Lubang kuncinya hitam bekas jelaga."
-	if HouseData.LOCK_NAMES.has(lock):
-		return "Terkunci. Ada ukiran bunga %s di pintunya." % HouseData.LOCK_NAMES[lock].to_lower()
-	return "Terkunci."
+			return tr("A rusted iron door with a heavy padlock. The keyhole is black with soot.")
+	if HouseData.LOCK_TEXT.has(lock):
+		return tr(HouseData.LOCK_TEXT[lock])
+	return tr("Locked.")
 
 
 func interact(player: Node3D) -> void:
@@ -181,7 +181,7 @@ func interact(player: Node3D) -> void:
 			Game.unlock(id)
 			lock = ""
 			Audio.play_3d("door_unlock", global_position + Vector3(0, 1, 0), -2.0)
-			Game.toast.emit("Terbuka: " + Game.ITEMS[key]["name"], Game.ITEMS[key]["icon"])
+			Game.toast.emit(tr("Unlocked: %s") % tr(Game.ITEMS[key]["name"]), Game.ITEMS[key]["icon"])
 			Game.make_noise(global_position, 5.0)
 			await get_tree().create_timer(0.45).timeout
 			open_from(player.global_position)

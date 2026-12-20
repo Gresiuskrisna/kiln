@@ -10,11 +10,12 @@ var music_volume := 0.8
 var sfx_volume := 1.0
 var sensitivity := 1.0
 var brightness := 1.0
-var quality := 1  # 0 = Rendah, 1 = Sedang, 2 = Tinggi, 3 = Ultra
+var quality := 1  # 0 = Low, 1 = Medium, 2 = High, 3 = Ultra
 var vibration := true
 var invert_y := false
 var show_fps := false
 var fps_cap := 0  # 0 = 60, 1 = 30 (steadier, cooler phone)
+var language := -1  # index into Lang.CODES; -1 = not chosen yet (the phone's)
 var subtitles := true
 var first_run := true
 
@@ -38,6 +39,7 @@ func load_settings() -> void:
 	quality = cfg.get_value("video", "quality", quality)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
 	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
+	language = cfg.get_value("meta", "language", language)
 	subtitles = cfg.get_value("video", "subtitles", subtitles)
 	first_run = cfg.get_value("meta", "first_run", first_run)
 
@@ -54,6 +56,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("video", "fps_cap", fps_cap)
+	cfg.set_value("meta", "language", language)
 	cfg.set_value("video", "subtitles", subtitles)
 	cfg.set_value("meta", "first_run", first_run)
 	cfg.save(PATH)
@@ -67,6 +70,10 @@ func apply() -> void:
 	quality = clampi(quality, 0, QUALITY_NAMES.size() - 1)
 	var t: Dictionary = TIERS[quality]
 	Engine.max_fps = fps_limit()
+	var lc: String = Lang.CODES[lang_index()]
+	if TranslationServer.get_locale() != lc:
+		TranslationServer.set_locale(lc)
+		Lang.changed.emit()
 	var vp := get_viewport()
 	if vp:
 		vp.msaa_3d = t["msaa"]
@@ -92,13 +99,17 @@ func apply() -> void:
 ## (The engine's glow is left off: the phone renderer works in low dynamic
 ## range, so it costs time and shows little; flames and bulbs carry their
 ## own glow sprites instead.)
-const QUALITY_NAMES := ["Rendah", "Sedang", "Tinggi", "Ultra"]
+const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]  # shown through tr()
 const TIERS := [
 	{"scale": 0.6, "min": 0.5, "max": 0.7, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.0, "motes": 0, "soft": RenderingServer.SHADOW_QUALITY_HARD, "lights": 3, "ca": 0.0},
 	{"scale": 0.75, "min": 0.6, "max": 0.9, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.22, "motes": 40, "soft": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, "lights": 4, "ca": 0.0},
 	{"scale": 0.9, "min": 0.7, "max": 1.0, "msaa": Viewport.MSAA_2X, "sharpen": 0.28, "motes": 70, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "lights": 5, "ca": 0.0},
 	{"scale": 1.0, "min": 0.8, "max": 1.0, "msaa": Viewport.MSAA_2X, "sharpen": 0.3, "motes": 110, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "lights": 6, "ca": 0.0012},
 ]
+
+
+func lang_index() -> int:
+	return language if language >= 0 and language < Lang.CODES.size() else Lang.system_default()
 
 
 ## A phone that runs hot slows itself down after a while; a steady 30 keeps

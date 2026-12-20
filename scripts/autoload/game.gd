@@ -1,5 +1,6 @@
 extends Node
 ## Global game state: inventory, flags, notes, objectives, save/load, scene fades.
+## Text here is English; whatever shows it passes it through tr().
 
 signal item_changed(id: String)
 signal objective_changed(text: String)
@@ -8,207 +9,212 @@ signal subtitle(text: String, seconds: float)
 signal note_opened(id: String)
 signal noise(pos: Vector3, radius: float)
 
+const VERSION := "1.2"
 const SAVE_PATH := "user://save.json"
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
 
 const ITEMS := {
-	"camera": {"name": "Kamera Laras", "icon": "camera",
-		"desc": "Handycam milik Laras. Mode malamnya bisa melihat dalam gelap tanpa cahaya, selama baterainya masih ada."},
-	"battery": {"name": "Baterai", "icon": "battery",
-		"desc": "Baterai cadangan untuk senter dan kamera. Ketuk GUNAKAN untuk mengganti baterai sekarang."},
-	"key_melati": {"name": "Kunci Melati", "icon": "key_melati",
-		"desc": "Kunci kuningan berukir bunga melati. Membuka pintu dengan ukiran yang sama."},
-	"key_kamboja": {"name": "Kunci Kamboja", "icon": "key_kamboja",
-		"desc": "Kunci perunggu berukir bunga kamboja. Bunga yang biasa tumbuh di kuburan."},
-	"key_kenanga": {"name": "Kunci Kenanga", "icon": "key_kenanga",
-		"desc": "Kunci kehijauan berukir bunga kenanga. Berlumut, dingin, dan basah."},
-	"crank": {"name": "Engkol Besi", "icon": "crank",
-		"desc": "Gagang engkol berkarat. Sepertinya cocok untuk lubang di plafon gudang lantai atas."},
-	"bedong": {"name": "Bedong Bayi", "icon": "bedong",
-		"desc": "Kain bedong bermotif batik yang sudah pudar. Terasa jauh lebih berat dari seharusnya."},
-	"key_tungku": {"name": "Kunci Tungku", "icon": "key_tungku",
-		"desc": "Kunci besi besar yang berbau abu. Untuk pintu ruang tungku di bawah tanah."},
+	"camera": {"name": "Laura's Camera", "icon": "camera",
+		"desc": "Laura's camcorder. Its night mode lets you see in the dark without any light, as long as the battery lasts."},
+	"battery": {"name": "Battery", "icon": "battery",
+		"desc": "A spare battery for the flashlight and the camera. Tap USE to swap it in now."},
+	"key_melati": {"name": "Lily Key", "icon": "key_melati",
+		"desc": "A brass key carved with a lily. It opens the doors carved the same way."},
+	"key_kamboja": {"name": "Poppy Key", "icon": "key_kamboja",
+		"desc": "A bronze key carved with a poppy: the flower laid down for the dead."},
+	"key_kenanga": {"name": "Ivy Key", "icon": "key_kenanga",
+		"desc": "A greenish key carved with ivy. Mossy, cold and wet."},
+	"crank": {"name": "Iron Crank", "icon": "crank",
+		"desc": "A rusty crank handle. It looks like it fits the hole in the ceiling of the upstairs box room."},
+	"bedong": {"name": "Baby Blanket", "icon": "bedong",
+		"desc": "A faded christening blanket embroidered with lilies. It feels far heavier than it should."},
+	"key_tungku": {"name": "Kiln Key", "icon": "key_tungku",
+		"desc": "A heavy iron key that smells of ash. For the kiln room beneath the house."},
 }
 
 const NOTES := {
-	"laras_log": {"title": "Rekaman Kamera Laras", "font": "type", "text": """[REKAMAN — MALAM JUMAT, 01:47]
+	"laras_log": {"title": "Laura's Camera Footage", "font": "type", "text": """[RECORDING — FRIDAY NIGHT, 01:47]
 
-"Halo semuanya, balik lagi di Uji Nyali bareng Laras! Malam ini aku di rumah keluarga Wiryodiningrat. Kata warga, rumah ini kosong sejak 1932, dan tiap malam Jumat ada yang ketawa dari loteng."
+"Hi everyone, welcome back to Night Dare with Laura! Tonight I'm at the old Holloway House. The locals say it's stood empty since 1932, and that every night something laughs up in the attic."
 
 [02:31]
-"...tadi ada yang lewat di tangga. Hitam semua, kayak habis kebakar. Rambutnya panjang banget, sampai pinggang. Matanya putih... nyala."
+"...something just went past on the stairs. Black all over, like it had been burned. Hair right down to its waist. Its eyes were white... glowing."
 
 [02:40]
-"Dia senyum ke aku. Giginya kecil-kecil, runcing, banyak banget."
+"She smiled at me. Little teeth. Sharp ones. So many of them."
 
 [02:58]
-"Kak Raka, kalau Kakak nonton ini, aku nggak becanda. Pintunya nggak bisa dibuka. Dia nanya terus, Kak. Pelan banget, di kupingku...
+"Ryan, if you're watching this, I'm not joking. The door won't open. She keeps asking me, Ryan. So quietly, right in my ear...
 
-'Mana anakku?'"
+'Where is my baby?'"
 
-[REKAMAN TERPUTUS]"""},
-	"family_photo": {"title": "Foto Keluarga, 1931", "font": "serif", "text": """Foto hitam-putih dalam bingkai perak yang menghitam. Di baliknya ada tulisan tangan yang rapi:
+[RECORDING ENDS]"""},
+	"family_photo": {"title": "Family Photograph, 1931", "font": "serif", "text": """A black-and-white photograph in a tarnished silver frame. On the back, in neat handwriting:
 
-"Keluarga R.M. Wiryodiningrat — Pabrik Genteng Wiryo, Magelang, 1931.
-Berdiri: Ndoro Putri Sasmita dan putranya, Raden Darsono.
-Di belakang: para abdi dalem."
+"The Holloway family — Holloway Brick & Tile Works, Wexcombe, 1931.
+Seated: Mrs. Margaret Holloway and her son, Mr. Edward Holloway.
+Behind: the household staff."
 
-Di barisan belakang, wajah seorang gadis berkebaya putih digores berulang kali sampai kertasnya sobek."""},
-	"nyonya_diary_1": {"title": "Buku Harian Ndoro Putri (I)", "font": "serif", "text": """12 Maret 1932
+In the back row, the face of a girl in a white apron has been scratched out, over and over, until the paper tore."""},
+	"nyonya_diary_1": {"title": "Margaret Holloway's Diary (I)", "font": "serif", "text": """12th March, 1932
 
-Darsono mencoreng nama keluarga ini.
+Edward has disgraced this family.
 
-Gadis abdi itu, Sumirah, perutnya sudah membesar, dan seisi dapur sudah berbisik-bisik.
+That housemaid, Rose, is showing now, and the whole kitchen is whispering.
 
-Keluarga Wiryodiningrat tidak akan menimang cucu dari seorang babu.
+No Holloway grandchild will be born to a scullery girl.
 
-Aku sudah bicara dengan Pak Karto. Mulai malam ini gadis itu dikunci di gudang bawah sampai urusannya selesai.
+I have spoken to Carver. From tonight the girl is to be locked in the storeroom below stairs until the matter is settled.
 
-Kunci gudang kutitipkan pada Mbok Darmi di gandhok. Hanya dia yang boleh mengantar makan gadis itu, sekali sehari. Darmi tahu apa akibatnya kalau mulutnya bicara."""},
-	"darmi_note": {"title": "Pesan Mbok Darmi", "font": "serif", "text": """Buat siapa saja yang masih bekerja di rumah ini:
+I have given the storeroom key to Mrs. Hale in the servants' wing. She alone is to take the girl her meals, once a day. Hale knows what will become of her if she talks."""},
+	"darmi_note": {"title": "Mrs. Hale's Warning", "font": "serif", "text": """To anyone who still works in this house:
 
-— Jangan turun ke gudang bawah setelah magrib.
+— Do not go down to the storeroom after dark.
 
-— Kalau tercium bau melati padahal tidak ada bunga, jangan menoleh.
+— If you smell lilies where there are no flowers, do not turn around.
 
-— Kalau dia tertawa dan suaranya terdengar JAUH, lari. Itu tandanya dia sudah dekat. Kalau tawanya terdengar dekat, dia masih jauh.
+— If her laughter sounds FAR away, run. It means she is close. If it sounds close, she is still far off.
 
-— Dia tidak suka cahaya. Cahaya justru membuatnya melihatmu.
+— She does not like light. Light is what lets her see you.
 
-— Kalau dia datang, sembunyi di lemari. Jangan keluar sampai senandungnya hilang.
+— If she comes, hide in a wardrobe. Do not come out until the humming stops.
 
-Gusti, ampuni kami semua.
-— Darmi"""},
-	"darsono_letter": {"title": "Surat untuk Mirah", "font": "serif", "text": """Mirah,
+God forgive us all.
+— D. Hale"""},
+	"darsono_letter": {"title": "A Letter for Rose", "font": "serif", "text": """Rose,
 
-Tunggu aku. Aku akan bicara dengan Ibu, apa pun yang terjadi.
+Wait for me. I will speak to Mother, whatever comes of it.
 
-Setelah anak kita lahir, kita pergi ke Batavia. Aku sudah menabung cukup untuk kita bertiga.
+Once the baby is born we shall go to Canada. I have saved enough for the three of us.
 
-Simpan kalung melati ini. Jangan pernah kau lepas. Kalau kau takut, nyanyikan lagu yang biasa kau senandungkan di dapur. Aku akan dengar.
+Keep the lily locket on. Never take it off. When you are frightened, sing the song you hum in the kitchen. I will hear it.
 
-— D."""},
-	"nyonya_diary_2": {"title": "Buku Harian Ndoro Putri (II)", "font": "serif", "text": """3 April 1932
+— E."""},
+	"nyonya_diary_2": {"title": "Margaret Holloway's Diary (II)", "font": "serif", "text": """3rd April, 1932
 
-Bayinya lahir tengah malam di gudang bawah. Perempuan itu kehabisan darah sebelum subuh. Bayinya tidak menangis. Tidak sekali pun.
+The child was born at midnight in the storeroom below. The girl bled to death before dawn. The child did not cry. Not once.
 
-Kuperintahkan Pak Karto membawa semuanya ke tungku di bawah rumah. Semuanya.
+I ordered Carver to take everything down to the kiln beneath the house. Everything.
 
-Darsono kukirim ke Batavia pagi ini. Ia tidak boleh tahu.
+I sent Edward to London this morning. He must never know.
 
-Hanya bedong itu yang tidak sanggup kubakar. Kusimpan di boks bayi dan kamarnya kukunci. Kunci kenanga kulempar ke gudang bawah tanah, biar membusuk bersama yang lain.
+Only the blanket I could not bring myself to burn. I left it in the cot and locked the nursery. The ivy key I threw down into the cellar, to rot with the rest.
 
-Setiap malam aku mendengar seseorang bersenandung di kamar bayi."""},
-	"cell_scratch": {"title": "Goresan di Dinding", "font": "serif", "text": """Huruf-huruf digores dalam di dinding bata, seperti dengan kuku:
+Every night I hear someone humming in the nursery."""},
+	"cell_scratch": {"title": "Scratches on the Wall", "font": "serif", "text": """Letters gouged deep into the brickwork, as if with fingernails:
 
-ANAKKU
-DI MANA ANAKKU
-AKU DENGAR DIA MENANGIS DI ATAS
-KEMBALIKAN
+MY BABY
+WHERE IS MY BABY
+I HEAR MY BABY CRYING UPSTAIRS
+GIVE MY BABY BACK
 
-Di bawahnya, setangkai melati kering terselip di celah bata."""},
-	"dukun_note": {"title": "Catatan Mbah Wongso", "font": "serif", "text": """Untuk Den Darsono, yang memanggilku terlambat.
+Beneath them, a dried lily is tucked into a crack between the bricks."""},
+	"dukun_note": {"title": "Agatha Wren's Note", "font": "serif", "text": """For Mr. Edward, who sent for me too late.
 
-Arwah perempuan yang mati bersama anaknya tidak akan pergi sebelum ia menemukan anaknya kembali. Ia akan terus mencari. Siapa pun yang ada di rumah ini ia kira menyembunyikan bayinya.
+The spirit of a woman who died with her child will not leave until she has found her child again. She will go on searching. Whoever is in this house, she believes, is hiding her baby from her.
 
-Satukan yang tersisa dari si bayi dengan abu ibunya di tungku itu. Hanya itu jalannya.
+Bring what is left of the child to its mother's ashes in the kiln. That is the only way.
 
-Kunci tungku dibawa ibumu ke loteng, ke tempat yang tak pernah dinaiki siapa pun. Tangganya hanya bisa diturunkan dengan engkol yang ia simpan di kamarnya.
+Your mother took the kiln key up to the attic, where no one ever goes. The ladder can only be lowered with the crank she keeps in her room.
 
-Jangan bawa cahaya terlalu terang. Jangan berlari kalau tidak perlu. Dia mendengar."""},
-	"newspaper": {"title": "Kliping Koran, 1932", "font": "serif", "text": """WARTA KEDOE — 20 April 1932
+Carry no bright light. Do not run unless you must. She listens.
 
-KELUARGA PENGUSAHA GENTENG PINDAH MENDADAK
+— Agatha Wren, medium"""},
+	"newspaper": {"title": "Newspaper Cutting, 1932", "font": "serif", "text": """THE WEXCOMBE GAZETTE — 20th April, 1932
 
-Keluarga R.M. Wiryodiningrat, pemilik Pabrik Genteng Wiryo, dikabarkan pindah ke Batavia pekan lalu tanpa pemberitahuan. Rumah besar mereka di tepi kota kini dibiarkan kosong.
+BRICKMAKING FAMILY LEAVES WITHOUT A WORD
 
-Seorang abdi bernama Sumirah (19 tahun) dilaporkan hilang sejak awal bulan. Pihak keluarga menolak memberi keterangan.
+The Holloway family, owners of the Holloway Brick & Tile Works, are reported to have left for London last week without notice. Their great house on the edge of the village now stands empty.
 
-Warga sekitar mengaku mendengar suara perempuan bersenandung dan tertawa dari rumah itu, terutama pada malam Jumat."""},
-	"mirah_letter": {"title": "Surat Mirah untuk Simbok", "font": "serif", "text": """Simbok yang Mirah sayangi,
+A housemaid, Rose Marlow (19), has been missing since the start of the month. The family has declined to comment.
 
-Maaf Mirah belum bisa pulang waktu panen. Ndoro Putri tidak memberi izin.
+Neighbours say they have heard a woman humming and laughing inside the house, chiefly after midnight."""},
+	"mirah_letter": {"title": "Rose's Letter to Her Mother", "font": "serif", "text": """Dearest Mum,
 
-Mbok, Mirah sedang mengandung. Jangan marah dulu. Bapaknya orang baik. Den Darsono sudah janji, setelah anak ini lahir kami pergi ke Batavia, bertiga.
+I'm sorry I couldn't come home for the harvest. The Mistress wouldn't give me leave.
 
-Tapi orang dapur sudah berbisik-bisik. Ndoro Putri tidak mau lagi melihat muka Mirah. Tadi malam ada yang mengunci pintu kamar ini dari luar.
+Mum, I'm expecting. Please don't be cross yet. The father is a good man. Mr. Edward has promised that once the baby comes, the three of us will go to Canada.
 
-Kalau surat ini sampai, tolong suruh Kang Parman menjemput Mirah.
+But the kitchen is whispering already. The Mistress won't look at me any more. Last night someone locked my door from the outside.
 
-Mirah takut, Mbok.
+If this letter reaches you, please send Tom to fetch me.
 
-(Suratnya tidak pernah dikirim. Perangkonya masih utuh, belum dicap.)"""},
-	"darmi_note_2": {"title": "Pengakuan Mbok Darmi", "font": "serif", "text": """Gusti, ampuni hamba.
+I'm frightened, Mum.
+Your Rose
 
-Hamba yang mengantar nasi ke gudang bawah setiap malam. Hamba dengar dia menangis, memanggil-manggil Den Darsono. Hamba tidak berani membuka pintunya.
+(The letter was never posted. The stamp is clean; it was never franked.)"""},
+	"darmi_note_2": {"title": "Mrs. Hale's Confession", "font": "serif", "text": """Lord, forgive me.
 
-Malam itu hamba dengar bayinya lahir. Lalu sunyi.
+It was I who carried supper down to the storeroom every night. I heard her crying, calling for Mr. Edward. I never dared open the door.
 
-Kunci gudang itu tidak sanggup lagi hamba pegang. Hamba taruh di kamar Mirah, di meja tempat dia biasa menulis surat untuk simboknya.
+That night I heard the baby born. Then nothing.
 
-Setiap malam Jumat hamba taruh melati di sana. Kalau gandhok wangi melati, dia sedang pulang ke kamarnya.
+I could not keep that key any longer. I have left it in Rose's room, on the table where she used to write letters to her mother.
 
-Radio tua itu hamba nyalakan terus. Dia tidak pernah masuk kalau radionya bersuara.
-— Darmi"""},
-	"laras_last": {"title": "Pesan Terakhir Laras", "font": "type", "text": """(ditulis di balik struk minimarket)
+Every Sunday I put lilies there. When the servants' wing smells of lilies, she has come home to her room.
 
-Kak Raka,
+I keep the old wireless playing. She never comes in while it is on.
+— D. Hale"""},
+	"laras_last": {"title": "Laura's Last Message", "font": "type", "text": """(written on the back of a petrol station receipt)
 
-HP-ku mati. Aku nulis pakai pensil alis, maaf jelek.
+Ryan,
 
-Dia nggak jahat, Kak. Dia cuma nyari bayinya.
+My phone's dead. I'm writing with my eyeliner, sorry it's messy.
 
-Tadi aku sembunyi di lemari waktu dia lewat. Dia berhenti lama banget di depan pintu lemari, terus nyanyi pelan... kayak nina bobo.
+She isn't evil, Ryan. She's only looking for her baby.
 
-Ada bedong bayi di kamar yang dikunci. Kuncinya di ruang bawah tanah, aku nggak berani turun.
+I hid in a wardrobe when she came past. She stood outside the door for ages, then sang really softly... like a lullaby.
 
-Kalau Kakak nemu ini: bawa bedongnya ke tungku. Aku yakin itu yang dia mau.
+There's a baby's blanket in the locked room upstairs. The key's down in the cellar and I'm too scared to go down there.
 
-Aku takut. Aku mau pulang.
-— Laras"""},
+If you find this: take the blanket to the kiln. I'm sure that's what she wants.
+
+I'm scared. I want to go home.
+— Laura"""},
 }
 
 const INSPECT := {
-	"bathtub": "Bak mandinya penuh air hitam. Di permukaannya mengambang helaian rambut panjang.",
-	"painting_family": "Lukisan keluarga Wiryodiningrat. Wajah salah satu dari mereka digores habis.",
-	"painting_woman": "Perempuan berbaju putih. Rambutnya menutupi wajah. Dia tidak ada di foto keluarga mana pun.",
-	"kiln": "Tungku bata raksasa. Mulutnya menganga gelap, penuh abu. Udaranya hangat, padahal tungku ini sudah mati puluhan tahun.",
-	"well": "Sumur tua. Dari kedalamannya tercium bau melati.",
-	"piano": "Piano tua. Debunya tebal, kecuali di atas tuts nada rendah. Seperti baru saja dimainkan.",
-	"gramophone": "Gramofon. Label piringannya sudah pudar: \"Nina Bobo\".",
-	"front_door": "Terkunci. Seseorang... menguncinya dari luar?",
-	"vanity": "Cermin rias. Bayanganmu bergerak sedikit terlambat.",
-	"sesajen": "Sesajen: kembang tujuh rupa, kemenyan, dan lilin yang masih menyala. Siapa yang menaruhnya di sini?",
-	"pawon": "Tungku dapur. Abunya dingin, tapi ada jejak kaki kecil di atasnya.",
-	"laras_bag": "Ransel Laras. Tripod mini, powerbank kosong, dan sekantong melati segar.",
-	"mannequin": "Manekin berkebaya putih. Untuk sesaat kamu yakin ia menoleh.",
-	"gong": "Gong tua. Saat kamu menyentuhnya, ia bergetar sendiri.",
-	"crib_empty": "Boks bayi yang kosong. Kasurnya masih hangat.",
-	"rocking_chair": "Kursi goyang. Masih bergoyang pelan, padahal tidak ada angin.",
-	"back_door": "Pintu belakang dapur. Terkunci rapat dan tidak ada lubang kuncinya dari dalam.",
-	"gate": "Gerbang depan. Kamu yakin sudah menutupnya tadi...",
-	"generator": "Mesin diesel tua. Tangki solarnya sudah lama kering.",
-	"bed_sheet": "Perabot ditutupi kain putih. Di bawahnya, bentuknya seperti seseorang yang duduk.",
-	"keris": "Keris-keris pusaka di dalam lemari kaca. Satu tempatnya kosong.",
-	"pawon_g": "Tungku pawon masih menyala. Di atasnya ada kendil berisi bubur bayi, masih hangat.",
-	"barred_door": "Pintu belakang gandhok. Dipalang papan dan dipaku dari luar. Di kayunya ada bekas cakaran kuku.",
-	"ayunan_mirah": "Ayunan bayi dari kayu, dibuat dengan tangan. Kasurnya masih baru, belum pernah dipakai.",
-	"sesajen_mirah": "Sesajen di samping ranjang Mirah. Melatinya segar dan lilinnya baru dinyalakan.",
-	"kebaya_mirah": "Kebaya putih jahitan tangan, dilonggarkan di bagian perut. Di sakunya ada kuntum melati kering.",
-	"gabah": "Karung-karung gabah yang sudah membusuk. Sesuatu di dalamnya bergerak... lalu diam.",
+	"bathtub": "The bathtub is full of black water. Long strands of hair float on the surface.",
+	"painting_family": "A portrait of the Holloway family. One of the faces has been scratched away.",
+	"painting_woman": "A woman in white. Her hair hides her face. She is in none of the family photographs.",
+	"kiln": "A huge brick kiln. Its mouth gapes black and full of ash. The air is warm, though this kiln has been cold for decades.",
+	"well": "An old well. From somewhere deep inside comes the smell of lilies.",
+	"piano": "An old piano. The dust lies thick, except on the low keys. As if someone has just played them.",
+	"gramophone": "A gramophone. The label on the record has faded to a single word: \"Lullaby\".",
+	"front_door": "Locked. Someone... locked it from the outside?",
+	"vanity": "A dressing-table mirror. Your reflection moves a moment too late.",
+	"sesajen": "Candles, a rosary and lilies laid out on a white cloth. The candles are still burning. Who left them here?",
+	"pawon": "The kitchen range. The ashes are cold, but there are small footprints in them.",
+	"laras_bag": "Laura's backpack. A mini tripod, a dead power bank and a bunch of fresh lilies.",
+	"mannequin": "A dressmaker's dummy in a white maid's dress. For a moment you are sure it turned its head.",
+	"gong": "An old dinner gong. When you touch it, it shivers on its own.",
+	"crib_empty": "An empty cot. The mattress is still warm.",
+	"rocking_chair": "A rocking chair. Still rocking gently, though there is no draught.",
+	"back_door": "The kitchen's back door. Bolted fast, and there is no keyhole on this side.",
+	"gate": "The front gate. You are certain you closed it behind you...",
+	"generator": "An old diesel generator. Its tank ran dry long ago.",
+	"bed_sheet": "Furniture under white dust sheets. Underneath, the shape looks like someone sitting.",
+	"keris": "Old cavalry sabres in a glass case. One of the hooks is empty.",
+	"pawon_g": "The range in the servants' kitchen is still alight. On it sits a little pan of baby's porridge, still warm.",
+	"barred_door": "The back door of the servants' wing. Boarded up and nailed shut from outside. There are fingernail scratches in the wood.",
+	"ayunan_mirah": "A wooden cradle, made by hand. The little mattress is new and has never been used.",
+	"sesajen_mirah": "A little shrine beside Rose's bed. The lilies are fresh and the candle was lit only moments ago.",
+	"kebaya_mirah": "A white maid's dress, sewn by hand and let out at the waist. In the pocket is a dried lily bud.",
+	"gabah": "Sacks of grain gone to rot. Something inside one of them moves... then lies still.",
 }
 
 const TIPS := [
-	"Senter membuatmu mudah terlihat. Matikan saat dia mendekat.",
-	"Mode malam kamera tidak memancarkan cahaya, tapi menguras baterai lebih cepat.",
-	"Berlari itu berisik. Berjongkok membuat langkahmu hampir tak terdengar.",
-	"Bersembunyilah di lemari atau kolong ranjang, tapi jangan sampai dia melihatmu masuk.",
-	"Kalau tawanya terdengar jauh... dia justru dekat.",
-	"Radio tua menyimpan permainanmu. Dia tidak pernah masuk ke ruangan yang ada radionya.",
-	"Detak jantungmu makin cepat saat dia dekat. Dengarkan baik-baik.",
-	"Pintu berukir bunga hanya terbuka dengan kunci berukir bunga yang sama.",
-	"Pintu menghalangi pandangannya. Tutup pintu di belakangmu saat dikejar.",
+	"Your flashlight makes you easy to spot. Switch it off when she comes near.",
+	"The camera's night mode gives off no light, but it drains the battery faster.",
+	"Running is loud. Crouching makes your footsteps almost silent.",
+	"Hide in a wardrobe or under a bed, but don't let her see you go in.",
+	"When her laughter sounds far away... she is close.",
+	"Old radios save your game. She never enters a room while its radio is playing.",
+	"Your heartbeat quickens when she is near. Listen closely.",
+	"A carved door opens only with the key carved to match.",
+	"Doors block her view. Shut them behind you when she gives chase.",
+	"She hears what you do. Lie still in a hiding place and hold your breath when she stops.",
 ]
 
 var state := {}
@@ -313,28 +319,28 @@ func objective() -> String:
 	if flag("ending"):
 		return ""
 	if flag("finale_done"):
-		return "Keluar lewat pintu belakang dapur. Cari Laras di halaman belakang."
+		return "Leave by the kitchen's back door. Look for Laura in the back garden."
 	if not flag("entered"):
-		return "Masuk ke rumah. Cari Laras."
+		return "Go into the house. Find Laura."
 	if not has_item("camera"):
-		return "Cari jejak Laras di aula depan."
+		return "Look for any sign of Laura in the entrance hall."
 	if not has_item("key_melati"):
-		return "Pintu depan terkunci dari luar. Cari kunci di ruang makan, sebelah kanan aula depan."
+		return "The front door is locked from outside. Look for a key in the dining room, to the right of the entrance hall."
 	if not has_item("key_kamboja"):
 		if has_note("darmi_note_2"):
-			return "Kunci gudang ada di kamar Mirah, di gandhok."
+			return "The storeroom key is in Rose's room, in the servants' wing."
 		if has_note("nyonya_diary_1"):
-			return "Kunci gudang dititipkan pada Mbok Darmi. Cari di gandhok, lewat pintu di ujung barat lorong bawah."
-		return "Kunci Melati membuka pintu berukir melati. Coba perpustakaan di lorong bawah."
+			return "The storeroom key was left with Mrs. Hale. Search the servants' wing, through the door at the west end of the ground floor hall."
+		return "The Lily Key opens doors carved with lilies. Try the library off the ground floor hall."
 	if not has_item("key_kenanga"):
-		return "Kunci Kamboja membuka gudang di lantai bawah. Ada tangga ke ruang bawah tanah."
+		return "The Poppy Key opens the storeroom on the ground floor. Stairs there lead down to the cellar."
 	if not has_item("bedong"):
-		return "Kamar bayi di lantai atas terkunci dengan ukiran kenanga."
+		return "The nursery upstairs is locked. Its door is carved with ivy."
 	if not has_item("crank"):
-		return "Kunci tungku ada di loteng. Cari engkol di kamar Ndoro Putri (lantai atas)."
+		return "The kiln key is in the attic. Find the crank in Mrs. Holloway's bedroom upstairs."
 	if not has_item("key_tungku"):
-		return "Turunkan tangga loteng di gudang lantai atas, lalu cari kunci tungku."
-	return "Bawa bedong ke tungku di ruang bawah tanah."
+		return "Lower the attic ladder in the upstairs box room, then find the kiln key."
+	return "Take the blanket to the kiln in the cellar."
 
 
 ## Something audible happened at pos; the ghost may come to check.
@@ -349,7 +355,7 @@ func use_battery() -> bool:
 	remove_item("battery")
 	state["battery"] = 100.0
 	Audio.play("battery_insert", -4.0)
-	toast.emit("Baterai diganti", "battery")
+	toast.emit(tr("Battery replaced"), "battery")
 	return true
 
 
@@ -436,4 +442,4 @@ func set_fade(a: float) -> void:
 
 
 func random_tip() -> String:
-	return TIPS[randi() % TIPS.size()]
+	return tr(TIPS[randi() % TIPS.size()])

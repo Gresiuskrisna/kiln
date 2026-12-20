@@ -15,11 +15,11 @@ func _ready() -> void:
 	UITheme.center(v)
 	v.add_theme_constant_override("separation", 22)
 	add_child(v)
-	var title := UITheme.shadow(UITheme.label("DIA MENEMUKANMU", 76, Color(0.75, 0.08, 0.06), "sc", HORIZONTAL_ALIGNMENT_CENTER), 3)
+	var title := UITheme.shadow(UITheme.label(tr("SHE FOUND YOU"), 76, Color(0.75, 0.08, 0.06), "sc", HORIZONTAL_ALIGNMENT_CENTER), 3)
 	v.add_child(title)
-	var sub := UITheme.label("\"...Mana anakku?\"", 32, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER)
+	var sub := UITheme.label(tr("\"...Where is my baby?\""), 32, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(sub)
-	var tip := UITheme.label("Tips: " + Game.random_tip(), 26, UITheme.INK, "serif", HORIZONTAL_ALIGNMENT_CENTER)
+	var tip := UITheme.label(tr("Tip: %s") % Game.random_tip(), 26, UITheme.INK, "serif", HORIZONTAL_ALIGNMENT_CENTER)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size.x = 900
 	v.add_child(tip)
@@ -27,9 +27,9 @@ func _ready() -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 24)
 	v.add_child(h)
-	var retry := UITheme.button("COBA LAGI", _retry, 32, 320)
+	var retry := UITheme.button(tr("TRY AGAIN"), _retry, 32, 320)
 	h.add_child(retry)
-	h.add_child(UITheme.button("MENU UTAMA", func():
+	h.add_child(UITheme.button(tr("MAIN MENU"), func():
 		get_tree().paused = false
 		Game.goto(Game.MENU_SCENE), 32, 320))
 	modulate.a = 0.0

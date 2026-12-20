@@ -31,6 +31,7 @@ var panels: Array[Control] = []
 var _sub_t := 0.0
 var _hint_t := 0.0
 var _obj_t := 0.0
+var _obj_key := ""  # the objective in English, as Game gives it
 var _fear := 0.0
 var _haunt := 0.0
 var _haunt_target := 0.0
@@ -68,6 +69,7 @@ func _ready() -> void:
 	add_child(root)
 	_build_overlays()
 	_build_info()
+	Lang.changed.connect(_on_lang_changed)
 	touch = TouchControls.new()
 	touch.hud = self
 	touch.visible = false
@@ -187,7 +189,7 @@ func _build_info() -> void:
 	fps_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	fps_lbl.position = Vector2(-120, -30)
 	root.add_child(fps_lbl)
-	saving_lbl = UITheme.shadow(UITheme.label("Menyimpan...", 22, UITheme.GOLD, "italic", HORIZONTAL_ALIGNMENT_RIGHT))
+	saving_lbl = UITheme.shadow(UITheme.label(tr("Saving..."), 22, UITheme.GOLD, "italic", HORIZONTAL_ALIGNMENT_RIGHT))
 	saving_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	saving_lbl.position = Vector2(-330, -64)
 	saving_lbl.size = Vector2(300, 30)
@@ -203,10 +205,10 @@ func _build_loading() -> void:
 	bg.color = Color.BLACK
 	UITheme.full_rect(bg)
 	loading.add_child(bg)
-	var title := UITheme.label("TUNGKU", 96, Color(0.7, 0.16, 0.12), "sc", HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UITheme.label("LULLABY OF ASH", 84, Color(0.7, 0.16, 0.12), "sc", HORIZONTAL_ALIGNMENT_CENTER)
 	title.set_anchors_preset(Control.PRESET_CENTER)
-	title.size = Vector2(800, 120)
-	title.position = Vector2(-400, -170)
+	title.size = Vector2(1100, 120)
+	title.position = Vector2(-550, -170)
 	loading.add_child(title)
 	loading_tip = UITheme.label(Game.random_tip(), 26, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER)
 	loading_tip.set_anchors_preset(Control.PRESET_CENTER)
@@ -276,10 +278,18 @@ func show_subtitle(text: String, seconds := 3.0) -> void:
 
 
 func set_objective(text: String) -> void:
-	if text == "" or text == objective_lbl.text.trim_prefix("Tujuan: "):
+	if text == "" or text == _obj_key:
 		return
-	objective_lbl.text = "Tujuan: " + text
+	_obj_key = text
+	objective_lbl.text = tr("Objective: %s") % tr(text)
 	_obj_t = 8.0
+
+
+## The player switched language mid-game (pause menu).
+func _on_lang_changed() -> void:
+	if _obj_key != "":
+		objective_lbl.text = tr("Objective: %s") % tr(_obj_key)
+	saving_lbl.text = tr("Saving...")
 
 
 func add_toast(text: String, icon: String) -> void:
@@ -475,10 +485,10 @@ func _process(delta: float) -> void:
 		var checking: bool = world.ghost.is_checking_player_spot()
 		var near: bool = world.ghost.visible and world.ghost.distance_to_player() < 7.0
 		if checking:
-			breath_lbl.text = "TAHAN NAPAS!" if not player.holding_breath else "...jangan bersuara..."
+			breath_lbl.text = tr("HOLD YOUR BREATH!") if not player.holding_breath else tr("...don't make a sound...")
 			breath_lbl.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 90.0)
 		elif near:
-			breath_lbl.text = "Dia dekat. Tahan napas saat dia berhenti di depanmu." if not player.holding_breath else ""
+			breath_lbl.text = tr("She's close. Hold your breath when she stops in front of you.") if not player.holding_breath else ""
 			breath_lbl.modulate.a = 0.8
 		else:
 			breath_lbl.text = ""
@@ -496,7 +506,7 @@ func _refresh_prompt() -> void:
 		key_lbl.text = "" if player.use_touch else "[E]  " + t.get_action()
 	elif player.is_hiding:
 		prompt_lbl.text = ""
-		key_lbl.text = "" if player.use_touch else "[E] KELUAR    [SPASI] TAHAN NAPAS"
+		key_lbl.text = "" if player.use_touch else tr("[E] LEAVE    [SPACE] HOLD BREATH")
 	else:
 		prompt_lbl.text = ""
 		key_lbl.text = ""
@@ -551,7 +561,7 @@ func _draw_status() -> void:
 	if player.is_hiding:
 		status.draw_rect(Rect2(0, -22, 200, 5), Color(0, 0, 0, 0.4))
 		status.draw_rect(Rect2(0, -22, 200.0 * player.breath, 5), Color(0.55, 0.75, 0.95, 0.8))
-		status.draw_string(font, Vector2(206, -14), "NAPAS", HORIZONTAL_ALIGNMENT_LEFT, 90, 16, Color(0.55, 0.75, 0.95, 0.8))
+		status.draw_string(font, Vector2(206, -14), tr("BREATH"), HORIZONTAL_ALIGNMENT_LEFT, 90, 16, Color(0.55, 0.75, 0.95, 0.8))
 
 
 func _draw_nv() -> void:
@@ -569,7 +579,7 @@ func _draw_nv() -> void:
 	if fmod(t, 1.0) < 0.6:
 		nv_overlay.draw_circle(Vector2(m + 30, m + 38), 9, Color(1, 0.15, 0.1, 0.95))
 	nv_overlay.draw_string(font, Vector2(m + 48, m + 48), "REC", HORIZONTAL_ALIGNMENT_LEFT, 100, 30, c)
-	nv_overlay.draw_string(font, Vector2(m + 30, m + 84), "MODE MALAM", HORIZONTAL_ALIGNMENT_LEFT, 300, 20, c)
+	nv_overlay.draw_string(font, Vector2(m + 30, m + 84), tr("NIGHT MODE"), HORIZONTAL_ALIGNMENT_LEFT, 300, 20, c)
 	var secs := int(float(Game.state.get("time", 0.0)))
 	nv_overlay.draw_string(font, Vector2(s.x - m - 260, s.y - m - 16), "00:%02d:%02d:%02d" % [secs / 3600, (secs / 60) % 60, secs % 60], HORIZONTAL_ALIGNMENT_RIGHT, 240, 26, c)
 	nv_overlay.draw_string(font, Vector2(s.x - m - 260, m + 48), "BAT %d%%" % roundi(float(Game.state["battery"])), HORIZONTAL_ALIGNMENT_RIGHT, 240, 26, c)

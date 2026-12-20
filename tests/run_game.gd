@@ -335,7 +335,7 @@ func _story() -> void:
 	await wait(1.0)
 	check(Game.flag("trig_mirah_room"), "Mirah's room trigger")
 	await pick("p_kamboja")
-	check(Game.objective().find("gudang") >= 0, "objective moves on to the gudang")
+	check(Game.objective().find("storeroom") >= 0, "objective moves on to the storeroom")
 	g.activate(false)
 	await use_door("gudang")
 	await use_door("putri_hall")

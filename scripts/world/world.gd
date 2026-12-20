@@ -59,6 +59,7 @@ var hatch_pos := Vector2(-0.5, -5.2)
 func _ready() -> void:
 	add_to_group("world")
 	_rng.seed = 7
+	Lang.changed.connect(_on_lang_changed)
 	hud = HUD.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -407,8 +408,8 @@ func _make_prop_area(e: Dictionary) -> void:
 	if d.has("hide"):
 		var hv: Dictionary = Props.HIDE[t]
 		a.kind = "hide"
-		a.action = "SEMBUNYI"
-		a.prompt_text = "Sembunyi di lemari" if hv["kind"] == "lemari" else "Sembunyi di kolong ranjang"
+		a.action = "HIDE"
+		a.prompt_text = "Hide in the wardrobe" if hv["kind"] == "lemari" else "Hide under the bed"
 		a.data = {
 			"id": d["hide"], "kind": hv["kind"], "room": room["id"],
 			"view": xf * Transform3D(Basis(Vector3.UP, PI), hv["pos"]),
@@ -419,8 +420,8 @@ func _make_prop_area(e: Dictionary) -> void:
 		hide_spots.append(a)
 	elif d.get("save", false):
 		a.kind = "radio"
-		a.action = "SIMPAN"
-		a.prompt_text = "Radio tua — simpan permainan"
+		a.action = "SAVE"
+		a.prompt_text = "Old radio — save your game"
 		a.data = {"room": room["id"]}
 		a.handler = _on_radio
 		var st := Audio.play_3d("radio_static", xf.origin + Vector3(0, 0.2, 0), -26.0, floors[room["f"]], 1.0, 6.0)
@@ -428,8 +429,8 @@ func _make_prop_area(e: Dictionary) -> void:
 			st.position = xf.origin + Vector3(0, 0.2, 0)
 	else:
 		a.kind = "inspect"
-		a.action = "PERIKSA"
-		a.prompt_text = "Periksa"
+		a.action = "EXAMINE"
+		a.prompt_text = "Examine"
 		a.data = {"inspect": d["inspect"], "room": room["id"], "t": t}
 		a.handler = _on_inspect
 		inspectables[d["inspect"] + "_" + room["id"]] = a
@@ -466,8 +467,9 @@ func _spawn_items() -> void:
 		_add_glint(holder, Vector3(0, 0.12, 0))
 		var a := Interactable.new()
 		a.kind = "pickup"
-		a.action = "AMBIL"
-		a.prompt_text = "Ambil " + Game.ITEMS[p["item"]]["name"]
+		a.action = "TAKE"
+		a.prompt_text = "Take %s"
+		a.prompt_arg = Game.ITEMS[p["item"]]["name"]
 		a.data = {"id": p["id"], "item": p["item"], "node": holder}
 		a.add_box(Vector3(0.55, 0.45, 0.55), Vector3(0, 0.12, 0))
 		a.handler = _on_pickup
@@ -493,8 +495,9 @@ func _spawn_items() -> void:
 			_add_glint(holder2, Vector3(0, 0.08, 0))
 		var a2 := Interactable.new()
 		a2.kind = "note"
-		a2.action = "BACA"
-		a2.prompt_text = "Baca: " + Game.NOTES[n["note"]]["title"]
+		a2.action = "READ"
+		a2.prompt_text = "Read: %s"
+		a2.prompt_arg = Game.NOTES[n["note"]]["title"]
 		a2.data = {"id": n["id"], "note": n["note"], "node": holder2}
 		a2.add_box(Vector3(0.6, 0.5 if not n.get("wall", false) else 0.8, 0.6), Vector3.ZERO)
 		a2.handler = _on_note
@@ -590,8 +593,8 @@ func _spawn_special() -> void:
 	dyn["hatch"] = hatch
 	var ha := Interactable.new()
 	ha.kind = "hatch"
-	ha.action = "PERIKSA"
-	ha.prompt_text = "Pintu loteng"
+	ha.action = "EXAMINE"
+	ha.prompt_text = "Attic hatch"
 	# up at the ceiling: the player has to look up to find it
 	ha.add_box(Vector3(1.4, 0.9, 1.6), Vector3(hx, l2 + 2.75, hz + 0.2))
 	ha.handler = _on_hatch
@@ -614,8 +617,8 @@ func _spawn_special() -> void:
 	ak.commit(floors["AT"], "AtticHatch")
 	var hd := Interactable.new()
 	hd.kind = "hatch_down"
-	hd.action = "TURUN"
-	hd.prompt_text = "Turun dari loteng"
+	hd.action = "CLIMB DOWN"
+	hd.prompt_text = "Climb down from the attic"
 	hd.add_box(Vector3(1.6, 1.4, 1.6), Vector3(hx, at + 0.7, hz))
 	hd.handler = _on_hatch_down
 	(floors["AT"] as Node3D).add_child(hd)
@@ -644,8 +647,8 @@ func _spawn_special() -> void:
 	light_by_name["kiln_fire"] = fl
 	var ka := Interactable.new()
 	ka.kind = "kiln"
-	ka.action = "PERIKSA"
-	ka.prompt_text = "Periksa tungku"
+	ka.action = "EXAMINE"
+	ka.prompt_text = "Examine the kiln"
 	var kbox: Array = Props.AREA["kiln"]
 	ka.add_box(kbox[1], kbox[0])
 	ka.transform = kxf
@@ -655,14 +658,14 @@ func _spawn_special() -> void:
 	# --- gate + well (outside) ---
 	var ga := Interactable.new()
 	ga.kind = "inspect"
-	ga.prompt_text = "Periksa gerbang"
+	ga.prompt_text = "Examine the gate"
 	ga.data = {"inspect": "gate"}
 	ga.add_box(Vector3(3.6, 2.4, 0.8), Vector3(0, HouseData.GROUND_Y + 1.2, HouseBuilder.YARD[3]))
 	ga.handler = _on_inspect
 	(floors["yard"] as Node3D).add_child(ga)
 	var wa := Interactable.new()
 	wa.kind = "inspect"
-	wa.prompt_text = "Periksa sumur"
+	wa.prompt_text = "Examine the well"
 	wa.data = {"inspect": "well"}
 	wa.add_box(Vector3(2.4, 1.6, 2.4), Vector3(10.0, HouseData.GROUND_Y + 0.8, -20.0))
 	wa.handler = _on_inspect
@@ -867,11 +870,11 @@ func _on_pickup(a: Interactable, _p: Node3D) -> void:
 	else:
 		Audio.play("pickup", -4.0)
 	Game.add_item(item)
-	var nm: String = Game.ITEMS[item]["name"]
+	var nm: String = tr(Game.ITEMS[item]["name"])
 	if item == "battery":
-		Game.toast.emit("Baterai +1  (total %d)" % Game.item_count("battery"), "battery")
+		Game.toast.emit(tr("Battery +1  (total %d)") % Game.item_count("battery"), "battery")
 	else:
-		Game.toast.emit(nm + " didapat", Game.ITEMS[item]["icon"])
+		Game.toast.emit(tr("Found: %s") % nm, Game.ITEMS[item]["icon"])
 	Settings.vibrate(25)
 	glints.erase(node.get_node_or_null("Glint"))
 	node.queue_free()
@@ -897,7 +900,7 @@ func _on_inspect(a: Interactable, _p: Node3D) -> void:
 	var key: String = a.data.get("inspect", "")
 	var txt: String = Game.INSPECT.get(key, "")
 	if txt != "":
-		Game.subtitle.emit(txt, 4.5)
+		Game.subtitle.emit(tr(txt), 4.5)
 	director.on_inspect(key, a)
 
 
@@ -907,35 +910,35 @@ func _on_hide(a: Interactable, _p: Node3D) -> void:
 
 func _on_radio(a: Interactable, _p: Node3D) -> void:
 	if ghost and ghost.is_hunting_player():
-		Game.subtitle.emit("Tidak sekarang... dia terlalu dekat.", 2.5)
+		Game.subtitle.emit(tr("Not now... she's too close."), 2.5)
 		return
 	Audio.play("save", -4.0)
 	Audio.play("radio_static", -10.0)
 	Game.save_game(player.save_data())
-	Game.toast.emit("Permainan disimpan", "note")
+	Game.toast.emit(tr("Game saved"), "note")
 
 
 func _on_kiln(a: Interactable, _p: Node3D) -> void:
 	if Game.flag("finale_done"):
-		Game.subtitle.emit("Apinya hangat. Untuk pertama kalinya, rumah ini terasa tenang.", 4.0)
+		Game.subtitle.emit(tr("The fire is warm. For the first time, the house feels at peace."), 4.0)
 		return
 	if Game.has_item("bedong"):
 		director.finale()
 	else:
-		Game.subtitle.emit(Game.INSPECT["kiln"], 4.5)
+		Game.subtitle.emit(tr(Game.INSPECT["kiln"]), 4.5)
 
 
 func _on_hatch(a: Interactable, _p: Node3D) -> void:
 	if Game.flag("ladder_down"):
-		player.climb_to(Vector3(hatch_pos.x + 1.0, HouseData.FLOOR_Y["AT"] + 0.05, hatch_pos.y + 0.7), -0.9, "Naik ke loteng...")
+		player.climb_to(Vector3(hatch_pos.x + 1.0, HouseData.FLOOR_Y["AT"] + 0.05, hatch_pos.y + 0.7), -0.9, tr("Climbing into the attic..."))
 		return
 	if Game.has_item("crank"):
 		Game.set_flag("ladder_down")
 		_deploy_ladder(false)
-		Game.subtitle.emit("Engkol berputar. Tangga loteng turun dengan derit panjang.", 3.5)
+		Game.subtitle.emit(tr("The crank turns. The attic ladder comes down with a long creak."), 3.5)
 		Game.make_noise(player.global_position, 12.0)
 	else:
-		Game.subtitle.emit("Ada pintu loteng di plafon. Ada lubang engkol, tapi engkolnya tidak ada.", 4.0)
+		Game.subtitle.emit(tr("There's a hatch in the ceiling. It has a hole for a crank, but no crank."), 4.0)
 
 
 func _on_hatch_down(a: Interactable, _p: Node3D) -> void:
@@ -943,9 +946,9 @@ func _on_hatch_down(a: Interactable, _p: Node3D) -> void:
 	var bottom := Vector3(hatch_pos.x, HouseData.FLOOR_Y["L2"], hatch_pos.y + 1.0)
 	if ghost and ghost.visible and ghost.active and ghost.global_position.distance_to(bottom) < 5.5:
 		Audio.play("whisper_close", -8.0, "Voice")
-		Game.subtitle.emit("(Ada yang berdiri tepat di bawah tangga... Tunggu dulu.)", 3.5)
+		Game.subtitle.emit(tr("(Someone is standing right below the ladder... Wait.)"), 3.5)
 		return
-	player.climb_to(Vector3(hatch_pos.x, HouseData.FLOOR_Y["L2"] + 0.05, hatch_pos.y + 1.4), PI, "Turun dari loteng...")
+	player.climb_to(Vector3(hatch_pos.x, HouseData.FLOOR_Y["L2"] + 0.05, hatch_pos.y + 1.4), PI, tr("Climbing down from the attic..."))
 
 
 func _deploy_ladder(instant: bool) -> void:
@@ -954,8 +957,8 @@ func _deploy_ladder(instant: bool) -> void:
 	var ladder: Node3D = hatch.get_node("Ladder")
 	ladder.visible = true
 	var ia: Interactable = inspectables["hatch"]
-	ia.prompt_text = "Naik ke loteng"
-	ia.action = "NAIK"
+	ia.prompt_text = "Climb up to the attic"
+	ia.action = "CLIMB UP"
 	# now the ladder itself can be used too
 	for c in ia.get_children():
 		if c is CollisionShape3D:
@@ -1378,7 +1381,7 @@ func add_writing(id: String, fade := 0.0) -> void:
 	Game.set_flag("writing_" + id)
 	var d: Dictionary = HouseData.WRITINGS[id]
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load("res://textures/writing_%s.png" % id)
+	mat.albedo_texture = _writing_tex(id)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.3
 	mat.metallic_specular = 0.65
@@ -1400,6 +1403,17 @@ func add_writing(id: String, fade := 0.0) -> void:
 	if fade > 0.0:
 		mat.albedo_color = Color(1, 1, 1, 0)
 		create_tween().tween_property(mat, "albedo_color:a", 1.0, fade).set_ease(Tween.EASE_IN)
+
+
+## The writing is daubed in the player's language.
+func _writing_tex(id: String) -> Texture2D:
+	return load("res://textures/writing_%s%s.png" % [id, "" if Lang.code() == "id" else "_en"])
+
+
+func _on_lang_changed() -> void:
+	for id in writings:
+		var mi: MeshInstance3D = writings[id]
+		(mi.material_override as StandardMaterial3D).albedo_texture = _writing_tex(id)
 
 
 ## Centre of a writing on its wall, or INF if it is not there.

@@ -6,8 +6,11 @@ extends Area3D
 var kind := ""
 var data := {}
 var target: Object = null
+## Stored in English and translated when shown, so a change of language
+## mid-game reaches them; prompt_arg (if any) fills the %s in prompt_text.
 var prompt_text := ""
-var action := "PERIKSA"
+var prompt_arg := ""
+var action := "EXAMINE"
 var handler: Callable
 var active := true
 
@@ -31,13 +34,15 @@ func add_box(size: Vector3, offset := Vector3.ZERO) -> void:
 func get_prompt() -> String:
 	if target and target.has_method("prompt"):
 		return target.prompt()
-	return prompt_text
+	if prompt_arg != "":
+		return tr(prompt_text) % tr(prompt_arg)
+	return tr(prompt_text)
 
 
 func get_action() -> String:
 	if target and target.has_method("action_label"):
 		return target.action_label()
-	return action
+	return tr(action)
 
 
 func interact(player: Node3D) -> void:

@@ -38,7 +38,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	margin.add_child(v)
 	var ink := Color(0.13, 0.1, 0.08)
-	var title := UITheme.label(n["title"], 34, Color(0.32, 0.06, 0.04), "type" if typed else "sc", HORIZONTAL_ALIGNMENT_CENTER)
+	var title := UITheme.label(tr(n["title"]), 34, Color(0.32, 0.06, 0.04), "type" if typed else "sc", HORIZONTAL_ALIGNMENT_CENTER)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(title)
 	var sep := HSeparator.new()
@@ -58,7 +58,7 @@ func _ready() -> void:
 	bar.custom_minimum_size.x = 10
 	v.add_child(scroll)
 	var body := Label.new()
-	body.text = n["text"]
+	body.text = tr(n["text"])
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_font_override("font", UITheme.font("type" if typed else "serif"))
@@ -67,7 +67,7 @@ func _ready() -> void:
 	body.add_theme_constant_override("line_spacing", 4)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scroll.add_child(body)
-	var close_b := UITheme.button("TUTUP", close, 28, 240)
+	var close_b := UITheme.button(tr("CLOSE"), close, 28, 240)
 	close_b.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	close_b.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	close_b.offset_left = 0
@@ -76,7 +76,7 @@ func _ready() -> void:
 	close_b.offset_bottom = -22
 	add_child(close_b)
 	close_b.grab_focus.call_deferred()
-	var found := UITheme.label("Catatan %d / %d" % [Game.notes_found(), Game.NOTES.size()], 22, UITheme.DIM, "italic")
+	var found := UITheme.label(tr("Note %d / %d") % [Game.notes_found(), Game.NOTES.size()], 22, UITheme.DIM, "italic")
 	found.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	found.position = Vector2(-260, 24)
 	found.size = Vector2(230, 30)

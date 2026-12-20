@@ -45,12 +45,12 @@ var _scare_cd := {"behind": 0.0, "peek": 0.0, "blackout": 0.0}
 var _behind_n := 0
 var _blackout_running := false
 const DREAD_ITEMS := ["key_melati", "key_kamboja", "key_kenanga", "bedong", "crank", "key_tungku"]
-## What Raka says the first time the beam finds each blood writing.
+## What Ryan says the first time the beam finds each blood writing.
 const WRITING_LINES := {
-	"anakku": "Raka: \"Di mana anakku\"... Ini ditulis pakai darah?",
-	"atas": "Raka: \"Di atas\"... Kamar bayi di lantai atas?",
-	"kembalikan": "(Darahnya masih basah...)",
-	"dingin": "Raka: \"Ia kedinginan\"... Bayinya. Tungku itu...",
+	"anakku": "Ryan: \"Where is my baby\"... Is this written in blood?",
+	"atas": "Ryan: \"Crying upstairs\"... The nursery upstairs?",
+	"kembalikan": "(The blood is still wet...)",
+	"dingin": "Ryan: \"So cold\"... The baby. That kiln...",
 }
 var _writing_t := 0.0
 
@@ -71,10 +71,10 @@ func start() -> void:
 		if d["t"] == "clock":
 			_clock = Audio.play_3d("clock_tick", Vector3(d["p"][0], 1.4, d["p"][1]), -14.0, world, 1.5, 9.0)
 	if not Game.flag("entered"):
-		Game.subtitle.emit("Raka: Laras... kamu masih di dalam?", 4.0)
-		hud.hint("Geser sisi kiri layar untuk berjalan, sisi kanan untuk melihat." if player.use_touch else "WASD untuk berjalan, mouse untuk melihat. E untuk berinteraksi.", 6.0)
+		Game.subtitle.emit(tr("Ryan: Laura... are you still in there?"), 4.0)
+		hud.hint(tr("Swipe the left side of the screen to walk and the right side to look around.") if player.use_touch else tr("WASD to walk, mouse to look. E to interact."), 6.0)
 	else:
-		hud.hint("Permainan dilanjutkan.", 2.5)
+		hud.hint(tr("Game resumed."), 2.5)
 	Game.objective_changed.emit(Game.objective())
 	if Game.flag("finale_done"):
 		world._set_kiln_burning(true)
@@ -313,7 +313,7 @@ func _window_figure() -> void:
 	mat.set_shader_parameter("figure", 0.0)
 	mat.set_shader_parameter("glow", 0.0)
 	await get_tree().create_timer(2.0).timeout
-	Game.subtitle.emit("Raka: ...Laras? Itu kamu?", 3.0)
+	Game.subtitle.emit(tr("Ryan: ...Laura? Is that you?"), 3.0)
 
 
 func _random_event() -> void:
@@ -359,8 +359,8 @@ func _wake_ghost() -> void:
 	ghost.activate(true)
 	world.add_writing("anakku", 4.0)
 	await get_tree().create_timer(2.5).timeout
-	Game.subtitle.emit("Raka: Ada orang lain di rumah ini...", 3.0)
-	hud.hint("Dia sudah bangun. Kalau dia mengejar, larilah dan bersembunyi di lemari atau kolong ranjang.", 6.0)
+	Game.subtitle.emit(tr("Ryan: There's someone else in this house..."), 3.0)
+	hud.hint(tr("She's awake. If she chases you, run, and hide in a wardrobe or under a bed."), 6.0)
 
 
 ## Until she wakes, she shows herself now and then: at the end of a hall or
@@ -438,7 +438,7 @@ func _update_writings(delta: float) -> void:
 		Game.set_flag("seen_writing_" + id)
 		Audio.play("stinger_violin", -8.0, "Music")
 		player.shake(0.15)
-		Game.subtitle.emit(WRITING_LINES.get(id, ""), 4.0)
+		Game.subtitle.emit(tr(WRITING_LINES.get(id, "")), 4.0)
 		return
 
 
@@ -516,9 +516,9 @@ func _behind_you() -> bool:
 		var ear := player.cam.global_position + (head - player.cam.global_position).normalized() * 0.5
 		Audio.play_3d("ghost_breath", ear, -2.0, null, 1.2, 8.0, "Voice")
 		if _behind_n <= 2:
-			Game.subtitle.emit("(Bau melati... tepat di belakangmu. Jangan menoleh.)", 4.0)
+			Game.subtitle.emit(tr("(Lilies... right behind you. Don't turn around.)"), 4.0)
 		else:
-			Game.subtitle.emit("(Napas dingin di tengkukmu...)", 3.0)
+			Game.subtitle.emit(tr("(Cold breath on the back of your neck...)"), 3.0)
 		return true
 	return false
 
@@ -662,7 +662,7 @@ func _blackout_seq() -> void:
 			relit = true
 		await get_tree().create_timer(0.05).timeout
 	if relit:
-		Game.subtitle.emit("(Lilin-lilin menyala lagi... sendiri.)", 3.0)
+		Game.subtitle.emit(tr("(The candles flare up again... by themselves.)"), 3.0)
 	_blackout_running = false
 
 
@@ -695,13 +695,13 @@ func _on_lurk_seen(kind: String) -> void:
 	await get_tree().create_timer(randf_range(3.0, 5.0)).timeout
 	if ghost.active and not player.dead and not world.is_safe_room(player.global_position):
 		ghost.close_in(player.global_position)
-		Game.subtitle.emit("(Dia tahu kamu di sini.)", 3.0)
+		Game.subtitle.emit(tr("(She knows you're here.)"), 3.0)
 
 
 func _on_lurk_missed(kind: String) -> void:
 	if kind == "jolt":
 		Audio.play_3d("whisper_anakku", player.cam.global_position + player.global_transform.basis.z * 1.5, -10.0, null, 1.5, 10.0, "Voice")
-		Game.subtitle.emit("(...anakku...  Bau melati memudar.)", 3.5)
+		Game.subtitle.emit(tr("(...my baby...  The smell of lilies fades.)"), 3.5)
 
 
 ## A nearby unlocked door the player is not looking at swings open slowly.
@@ -739,10 +739,10 @@ func on_trigger(id: String) -> void:
 			player.shake(0.5)
 			Audio.play("stinger_hit", -6.0, "Music")
 			await get_tree().create_timer(1.6).timeout
-			Game.subtitle.emit("Raka: Hei! Siapa di situ?! Pintunya... terkunci.", 3.5)
+			Game.subtitle.emit(tr("Ryan: Hey! Who's there?! The door... it's locked."), 3.5)
 			autosave()
 			await get_tree().create_timer(3.0).timeout
-			hud.hint("Ada sesuatu di dekat lingkaran lilin. Arahkan titik tengah layar ke benda untuk berinteraksi.", 5.0)
+			hud.hint(tr("There's something by the ring of candles. Point the centre of the screen at an object to interact."), 5.0)
 		"hall1":
 			if Game.flag(key) or not Game.has_item("camera"):
 				return
@@ -775,12 +775,12 @@ func on_trigger(id: String) -> void:
 			var mb: Node3D = world.dyn.get("music_box")
 			if mb:
 				_music_box = Audio.play_3d("music_box", mb.global_position + Vector3(0, 0.1, 0), -6.0, null, 2.0, 14.0, "SFX")
-			Game.subtitle.emit("(Kotak musik berbunyi sendiri...)", 3.0)
+			Game.subtitle.emit(tr("(The music box starts to play by itself...)"), 3.0)
 		"basement":
 			if Game.flag(key):
 				return
 			Game.set_flag(key)
-			Game.subtitle.emit("Raka: Dingin sekali di bawah sini...", 3.0)
+			Game.subtitle.emit(tr("Ryan: It's freezing down here..."), 3.0)
 			Audio.play("drip1", -6.0)
 		"kiln_room":
 			if Game.flag(key):
@@ -788,18 +788,18 @@ func on_trigger(id: String) -> void:
 			Game.set_flag(key)
 			if not Game.flag("finale_done"):
 				Audio.play_3d("ghost_sob", Vector3(-6.0, -2.5, -3.6), -2.0, null, 3.0, 20.0, "Voice")
-				Game.subtitle.emit("(Isak tangis... dari dalam tungku?)", 3.5)
+				Game.subtitle.emit(tr("(Sobbing... from inside the kiln?)"), 3.5)
 		"attic":
 			if Game.flag(key):
 				return
 			Game.set_flag(key)
 			_rock["cradle"] = 1.0
 			Audio.play("whisper_close", -6.0, "Voice")
-			Game.subtitle.emit("(Ayunan bayi itu bergerak sendiri...)", 3.0)
+			Game.subtitle.emit(tr("(The cradle is moving by itself...)"), 3.0)
 		"back_yard":
 			if Game.flag("finale_done") and not Game.flag(key):
 				Game.set_flag(key)
-				Game.subtitle.emit("Raka: Hujannya mulai reda... Laras! LARAS!", 4.0)
+				Game.subtitle.emit(tr("Ryan: The rain's easing off... Laura! LAURA!"), 4.0)
 				Audio.play("whisper_laras", -8.0, "Far")
 		"well":
 			if Game.flag("finale_done"):
@@ -809,7 +809,7 @@ func on_trigger(id: String) -> void:
 				return
 			Game.set_flag(key)
 			await get_tree().create_timer(0.9).timeout
-			# Lightning: for a moment someone stands under the kamboja tree.
+			# Lightning: for a moment someone stands under the yew tree.
 			var free_ghost: bool = not ghost.is_hunting_player() and ghost.state != Ghost.S.SCRIPTED and not Game.flag("finale_done")
 			if free_ghost:
 				ghost.appear_at(Vector3(-20.9, HouseData.GROUND_Y, 5.4), player.global_position, 1.1, 0.0)
@@ -817,9 +817,9 @@ func on_trigger(id: String) -> void:
 			Audio.play("wind_gust", -6.0, "Ambience")
 			await get_tree().create_timer(2.2).timeout
 			if free_ghost:
-				Game.subtitle.emit("Raka: ...Tadi ada orang di bawah pohon kamboja?", 3.5)
+				Game.subtitle.emit(tr("Ryan: ...Was someone standing under that yew tree?"), 3.5)
 			else:
-				Game.subtitle.emit("Raka: Gandhok... tempat para abdi dulu tinggal.", 3.5)
+				Game.subtitle.emit(tr("Ryan: The servants' wing... where the staff used to live."), 3.5)
 		"mirah_room":
 			if Game.flag(key):
 				return
@@ -834,7 +834,7 @@ func on_trigger(id: String) -> void:
 			var cl: FlickerLight = world.light_by_name.get("mirah_candle")
 			if cl:
 				cl.flicker_burst(2.5)
-			Game.subtitle.emit("(Ayunan bayi itu bergoyang. Seseorang bersenandung di sampingnya...)", 4.0)
+			Game.subtitle.emit(tr("(The cradle rocks. Someone is humming beside it...)"), 4.0)
 
 
 func _drop_books() -> void:
@@ -850,7 +850,7 @@ func _drop_books() -> void:
 			rb.freeze = false
 			rb.apply_central_impulse(fb.global_transform.basis.z * randf_range(0.6, 1.2) + Vector3(randf_range(-0.2, 0.2), 0.2, 0))
 			rb.apply_torque_impulse(Vector3(randf_range(-0.05, 0.05), randf_range(-0.05, 0.05), randf_range(-0.05, 0.05)))
-	Game.subtitle.emit("Raka: ...Siapa itu?!", 2.5)
+	Game.subtitle.emit(tr("Ryan: ...Who's there?!"), 2.5)
 
 
 # ---------------------------------------------------------------- pickups & notes
@@ -859,11 +859,11 @@ func on_pickup(item: String, _pid: String) -> void:
 		"camera":
 			await get_tree().create_timer(0.6).timeout
 			Game.read_note("laras_log")
-			hud.hint("Kamera Laras punya mode malam. Tekan tombol kamera untuk melihat dalam gelap (menguras baterai)." if player.use_touch else "Tekan Q untuk mode malam kamera (menguras baterai).", 6.0)
+			hud.hint(tr("Laura's camera has a night mode. Press the camera button to see in the dark (it drains the battery).") if player.use_touch else tr("Press Q for the camera's night mode (it drains the battery)."), 6.0)
 		"battery":
 			if Game.item_count("battery") == 1 and not Game.flag("battery_hint"):
 				Game.set_flag("battery_hint")
-				hud.hint("Baterai cadangan dipasang otomatis saat baterai habis.", 4.0)
+				hud.hint(tr("A spare battery is fitted automatically when the battery runs out."), 4.0)
 		"key_melati":
 			autosave()
 			_wake_ghost()
@@ -881,7 +881,7 @@ func on_pickup(item: String, _pid: String) -> void:
 				_music_box.stop()
 			Audio.play("baby_cry", -2.0, "Voice")
 			await get_tree().create_timer(2.0).timeout
-			Game.subtitle.emit("\"KEMBALIKAN ANAKKU!\"", 2.5)
+			Game.subtitle.emit(tr("\"GIVE ME BACK MY BABY!\""), 2.5)
 			world.add_writing("kembalikan", 2.5)
 			strike(1.0)
 			for l in world.lights:
@@ -897,7 +897,7 @@ func on_note(nid: String, first: bool) -> void:
 	if nid == "darmi_note":
 		Game.set_flag("darmi")
 	if Game.notes_found() == Game.NOTES.size():
-		Game.toast.emit("Semua catatan ditemukan", "note")
+		Game.toast.emit(tr("All notes found"), "note")
 
 
 func on_inspect(key: String, a: Interactable) -> void:
@@ -929,8 +929,8 @@ func on_caught(fatal: bool) -> void:
 		await get_tree().create_timer(2.4).timeout
 		hud.show_game_over()
 	else:
-		Game.subtitle.emit("Raka: Argh...! Lari... aku harus lari!", 3.0)
-		hud.hint("Kamu terluka. Kalau dia menangkapmu lagi dalam waktu dekat, kamu tidak akan selamat.", 5.0)
+		Game.subtitle.emit(tr("Ryan: Argh...! Run... I have to run!"), 3.0)
+		hud.hint(tr("You're hurt. If she catches you again too soon, you won't survive."), 5.0)
 
 
 func autosave() -> void:
@@ -950,7 +950,7 @@ func finale() -> void:
 	var kiln_ia: Interactable = world.inspectables["kiln"]
 	var mouth := kiln_ia.global_transform * Vector3(0, 0.8, 2.0)
 	player.look_at_point(mouth, 2.0)
-	Game.subtitle.emit("Raka: Ini... milikmu. Pulanglah.", 3.0)
+	Game.subtitle.emit(tr("Ryan: This... is yours. Go home now."), 3.0)
 	Audio.layer("chase", "", -60.0, 1.0, "Music")
 	Audio.layer("tension", "", -60.0, 1.0, "Music")
 	ghost.deactivate()
@@ -975,7 +975,7 @@ func finale() -> void:
 	player.look_at_point(mouth, 6.0)
 	Audio.music("ending_music", -6.0, 4.0)
 	await tw.finished
-	Game.subtitle.emit("\"...Anakku.\"", 3.5)
+	Game.subtitle.emit(tr("\"...My baby.\""), 3.5)
 	var tw2 := create_tween().set_parallel()
 	tw2.tween_method(ghost.model.set_glow, 0.2, 1.6, 4.0)
 	tw2.tween_method(ghost.model.set_dissolve, 0.0, 1.0, 4.5)
@@ -986,7 +986,7 @@ func finale() -> void:
 	back.lock_with("")
 	Game.unlock("back")
 	player.controls_locked = false
-	Game.subtitle.emit("(Terdengar bunyi kunci terbuka di lantai atas... pintu belakang dapur.)", 4.0)
+	Game.subtitle.emit(tr("(Upstairs, a lock clicks open... the kitchen's back door.)"), 4.0)
 	autosave()
 	_finale_running = false
 

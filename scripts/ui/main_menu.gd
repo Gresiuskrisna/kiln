@@ -8,6 +8,8 @@ var lamp: FlickerLight
 var env: Environment
 var ui: Control
 var menu_box: VBoxContainer
+var sub_lbl: Label
+var ver_lbl: Label
 var overlay: Control
 var _t := 0.0
 var _flash := 0.0
@@ -21,6 +23,7 @@ func _ready() -> void:
 	Player.ensure_actions()
 	_build_scene()
 	_build_ui()
+	Lang.changed.connect(_on_lang_changed)
 	Audio.stop_layers(0.5)
 	Audio.music("menu_music", -8.0, 3.0)
 	Audio.layer("rain", "rain_inside", -12.0, 2.0)
@@ -140,34 +143,49 @@ func _build_ui() -> void:
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(shade)
-	var title := UITheme.shadow(UITheme.label("TUNGKU", 112, Color(0.72, 0.13, 0.1), "sc"), 3)
-	title.position = Vector2(80, 36)
+	var title := UITheme.shadow(UITheme.label("LULLABY OF ASH", 88, Color(0.72, 0.13, 0.1), "sc"), 3)
+	title.position = Vector2(76, 40)
 	ui.add_child(title)
-	var sub := UITheme.shadow(UITheme.label("Rumah Wiryodiningrat, 1932", 30, UITheme.DIM, "italic"))
-	sub.position = Vector2(88, 164)
-	ui.add_child(sub)
+	sub_lbl = UITheme.shadow(UITheme.label("", 30, UITheme.DIM, "italic"))
+	sub_lbl.position = Vector2(84, 146)
+	ui.add_child(sub_lbl)
 	menu_box = VBoxContainer.new()
-	menu_box.position = Vector2(80, 230)
+	menu_box.position = Vector2(80, 218)
 	menu_box.add_theme_constant_override("separation", 10)
 	ui.add_child(menu_box)
-	var first: Button = null
-	if Game.has_save():
-		first = _menu_button("LANJUTKAN", _continue)
-	var nb := _menu_button("PERMAINAN BARU", _new_game)
-	if first == null:
-		first = nb
-	_menu_button("PENGATURAN", _settings)
-	_menu_button("CARA BERMAIN", _how_to)
-	_menu_button("KREDIT", _credits)
-	if not OS.has_feature("web"):
-		_menu_button("KELUAR", func(): get_tree().quit())
-	first.grab_focus.call_deferred()
-	var ver := UITheme.label("v1.1  •  Gunakan headphone", 20, Color(0.5, 0.48, 0.45), "italic")
-	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	ver.position = Vector2(80, -48)
-	ui.add_child(ver)
+	ver_lbl = UITheme.label("", 20, Color(0.5, 0.48, 0.45), "italic")
+	ver_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ver_lbl.position = Vector2(80, -48)
+	ui.add_child(ver_lbl)
+	_fill_menu()
 	ui.modulate.a = 0.0
 	create_tween().tween_property(ui, "modulate:a", 1.0, 1.5).set_delay(0.4)
+
+
+## The menu's words, again whenever the language changes.
+func _fill_menu() -> void:
+	sub_lbl.text = tr("The Holloway House, 1932")
+	ver_lbl.text = "v%s  •  %s" % [Game.VERSION, tr("Best played in the dark, with headphones")]
+	for c in menu_box.get_children():
+		menu_box.remove_child(c)
+		c.queue_free()
+	var first: Button = null
+	if Game.has_save():
+		first = _menu_button(tr("CONTINUE"), _continue)
+	var nb := _menu_button(tr("NEW GAME"), _new_game)
+	if first == null:
+		first = nb
+	_menu_button(tr("SETTINGS"), _settings)
+	_menu_button(tr("HOW TO PLAY"), _how_to)
+	_menu_button(tr("CREDITS"), _credits)
+	if not OS.has_feature("web"):
+		_menu_button(tr("QUIT"), func(): get_tree().quit())
+	if overlay == null:
+		first.grab_focus.call_deferred()
+
+
+func _on_lang_changed() -> void:
+	_fill_menu()
 
 
 func _menu_button(text: String, cb: Callable) -> Button:
@@ -185,7 +203,7 @@ func _continue() -> void:
 
 func _new_game() -> void:
 	if Game.has_save():
-		_confirm("Mulai permainan baru?\nSimpanan lama akan terhapus.", func():
+		_confirm(tr("Start a new game?\nYour old save will be deleted."), func():
 			Audio.ui("ui_confirm")
 			Game.start_new_game())
 	else:
@@ -248,7 +266,7 @@ func _text_panel(title: String, text: String, font_size := 26) -> void:
 		c.queue_free()
 		_overlay_closed()
 	c.set_meta("close", close)
-	var b := UITheme.button("KEMBALI", close, 28, 260)
+	var b := UITheme.button(tr("BACK"), close, 28, 260)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
 	_open_overlay(c)
@@ -259,43 +277,42 @@ func _how_to() -> void:
 	var touch := DisplayServer.is_touchscreen_available()
 	var ctrl := ""
 	if touch:
-		ctrl = "[b]Kontrol[/b]\n• Geser sisi kiri layar untuk berjalan. Dorong jauh ke depan untuk berlari.\n• Geser sisi kanan untuk melihat sekeliling.\n• Tombol bulat: interaksi, LARI, JONGKOK, SENTER, KAMERA, TAS, dan jeda.\n\n"
+		ctrl = tr("[b]Controls[/b]\n• Swipe the left side of the screen to walk. Push far forward to run.\n• Swipe the right side to look around.\n• Round buttons: interact, RUN, CROUCH, LIGHT, CAMERA, BAG and pause.\n\n")
 	else:
-		ctrl = "[b]Kontrol[/b]\n• WASD berjalan, mouse melihat, Shift berlari, C jongkok.\n• E interaksi, F senter, Q kamera mode malam, Tab tas, Esc jeda.\n• Spasi menahan napas saat bersembunyi.\n\n"
-	_text_panel("CARA BERMAIN", ctrl + """[b]Bertahan hidup[/b]
-• Kamu tidak bisa melawan. Satu-satunya senjatamu adalah diam dan bersembunyi.
-• Dia melihat cahaya. Senter membuatmu mudah ditemukan — matikan saat dia dekat.
-• Dia mendengar langkah. Berlari itu berisik, berjongkok hampir tak terdengar.
-• Sembunyi di lemari atau kolong ranjang. Saat dia berhenti di depanmu, [i]tahan napas[/i].
-• Kalau dia melihatmu masuk ke persembunyian, dia akan tahu.
-• Tutup pintu di belakangmu saat dikejar: pintu menahannya sebentar.
-• Ruangan dengan radio tua aman. Dia tidak pernah masuk. Radio juga untuk menyimpan permainan.
-• Tertangkap sekali, kamu terluka. Tertangkap lagi sebelum pulih, kamu mati.
+		ctrl = tr("[b]Controls[/b]\n• WASD to walk, mouse to look, Shift to run, C to crouch.\n• E to interact, F flashlight, Q camera night mode, Tab bag, Esc pause.\n• Space holds your breath while hiding.\n\n")
+	_text_panel(tr("HOW TO PLAY"), ctrl + tr("""[b]Staying alive[/b]
+• You cannot fight back. Your only weapons are silence and a place to hide.
+• She sees light. Your flashlight makes you easy to find — switch it off when she is near.
+• She hears footsteps. Running is loud; crouching is almost silent.
+• Hide in a wardrobe or under a bed. When she stops in front of you, [i]hold your breath[/i].
+• If she sees you climb into a hiding place, she will know.
+• Shut doors behind you when she gives chase: a door holds her back for a moment.
+• Rooms with an old radio are safe. She never comes in. Radios also save your game.
+• Get caught once and you are hurt. Get caught again before you recover and you die.
 
-[b]Mbok Darmi pernah menulis:[/b]
-[i]"Kalau tawanya terdengar jauh, lari. Itu tandanya dia sudah dekat."[/i]""")
+[b]Mrs. Hale once wrote:[/b]
+[i]"If her laughter sounds far away, run. It means she is close."[/i]"""))
 
 
 func _credits() -> void:
 	var fell := FileAccess.get_file_as_string("res://fonts/LICENSE-IMFell-OFL.txt")
 	var elite := FileAccess.get_file_as_string("res://fonts/LICENSE-SpecialElite-Apache2.txt")
 	var godot_lic := Engine.get_license_text()
-	var text := """[center][b]TUNGKU[/b]
-[i]Sebuah game horor tentang rumah keluarga Wiryodiningrat[/i]
+	var text := tr("""[center][b]LULLABY OF ASH[/b]
+[i]A horror game about the Holloway House[/i]
 
-Desain, kode, model, tekstur, suara, dan musik dibuat secara prosedural khusus untuk game ini.
+Design, code, models, textures, sound and music were all made procedurally for this game.
 
-Dibuat dengan [b]Godot Engine[/b] (godotengine.org)
+Made with [b]Godot Engine[/b] (godotengine.org)
 
-Font: [b]IM Fell English[/b] oleh Igino Marini (SIL Open Font License 1.1)
-Font: [b]Special Elite[/b] oleh Astigmatic (Apache License 2.0)
+Font: [b]IM Fell English[/b] by Igino Marini (SIL Open Font License 1.1)
+Font: [b]Special Elite[/b] by Astigmatic (Apache License 2.0)
 
-Kisah dan seluruh tokoh dalam game ini fiktif.
+The story and all of its characters are fictional.
 [/center]
 
-[b]Lisensi Godot Engine[/b]
-""" + godot_lic.replace("[", "[lb]") + "\n\n[b]Lisensi IM Fell English[/b]\n" + fell.replace("[", "[lb]") + "\n\n[b]Lisensi Special Elite[/b]\n" + elite.replace("[", "[lb]")
-	_text_panel("KREDIT", text, 22)
+""") + tr("[b]Godot Engine licence[/b]") + "\n" + godot_lic.replace("[", "[lb]") + "\n\n" + tr("[b]IM Fell English licence[/b]") + "\n" + fell.replace("[", "[lb]") + "\n\n" + tr("[b]Special Elite licence[/b]") + "\n" + elite.replace("[", "[lb]")
+	_text_panel(tr("CREDITS"), text, 22)
 
 
 func _confirm(text: String, yes: Callable) -> void:
@@ -319,9 +336,9 @@ func _confirm(text: String, yes: Callable) -> void:
 		c.queue_free()
 		_overlay_closed()
 	c.set_meta("close", close)
-	var no := UITheme.button("BATAL", close, 28, 240)
+	var no := UITheme.button(tr("CANCEL"), close, 28, 240)
 	h.add_child(no)
-	h.add_child(UITheme.button("YA", func():
+	h.add_child(UITheme.button(tr("YES"), func():
 		c.queue_free()
 		yes.call(), 28, 240))
 	_open_overlay(c)
@@ -340,8 +357,28 @@ func _first_run() -> void:
 	UITheme.center(v)
 	v.add_theme_constant_override("separation", 20)
 	c.add_child(v)
-	v.add_child(UITheme.label("SEBELUM MULAI", 48, UITheme.GOLD, "sc", HORIZONTAL_ALIGNMENT_CENTER))
-	var l := UITheme.label("Atur kecerahan sampai simbol kiri hampir tidak terlihat, sedangkan simbol kanan terlihat jelas.", 28, UITheme.INK, "serif", HORIZONTAL_ALIGNMENT_CENTER)
+	# language first: the phone's is chosen already, another is one tap away
+	var langs := HBoxContainer.new()
+	langs.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(langs)
+	for i in Lang.NAMES.size():
+		var lb := Button.new()
+		lb.toggle_mode = true
+		lb.text = Lang.NAMES[i]
+		lb.button_pressed = i == Settings.lang_index()
+		lb.custom_minimum_size = Vector2(300, 56)
+		lb.add_theme_font_size_override("font_size", 24)
+		var li: int = i
+		lb.pressed.connect(func():
+			Audio.ui("ui_click")
+			Settings.language = li
+			Settings.apply()
+			c.queue_free()
+			overlay = null
+			_first_run())
+		langs.add_child(lb)
+	v.add_child(UITheme.label(tr("BEFORE YOU BEGIN"), 48, UITheme.GOLD, "sc", HORIZONTAL_ALIGNMENT_CENTER))
+	var l := UITheme.label(tr("Adjust the brightness until the left square is barely visible and the right one is clearly visible."), 28, UITheme.INK, "serif", HORIZONTAL_ALIGNMENT_CENTER)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 900
 	v.add_child(l)
@@ -371,11 +408,11 @@ func _first_run() -> void:
 		Settings.brightness = x
 		apply.call())
 	v.add_child(s)
-	var hp := UITheme.label("Game ini paling seram dimainkan dalam gelap, dengan headphone.", 26, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER)
+	var hp := UITheme.label(tr("This game is scariest played in the dark, with headphones."), 26, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER)
 	hp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hp.custom_minimum_size.x = 900
 	v.add_child(hp)
-	var ok := UITheme.button("LANJUT", func():
+	var ok := UITheme.button(tr("CONTINUE"), func():
 		Settings.first_run = false
 		Settings.apply()
 		Settings.save_settings()

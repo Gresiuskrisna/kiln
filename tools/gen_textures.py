@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural texture generator for TUNGKU.
+"""Procedural texture generator for Lullaby of Ash.
 
 Generates tileable albedo + normal maps, UI paper, item icons, paintings,
 and launcher icons. Run:  python3 tools/gen_textures.py  (from repo root)
@@ -791,11 +791,11 @@ def crank_icon():
 def bedong_icon():
     img, d, S = icon_canvas()
     s = 256 * S
-    d.ellipse([0.2 * s, 0.3 * s, 0.8 * s, 0.75 * s], fill=(205, 196, 176))
+    d.ellipse([0.2 * s, 0.3 * s, 0.8 * s, 0.75 * s], fill=(222, 214, 194))
     for k in range(5):
         y = 0.36 * s + k * 0.07 * s
-        d.arc([0.22 * s, y - 0.1 * s, 0.78 * s, y + 0.12 * s], 200, 340, fill=(120, 90, 60), width=int(0.012 * s))
-    d.ellipse([0.26 * s, 0.34 * s, 0.42 * s, 0.5 * s], fill=(150, 120, 100))
+        d.arc([0.22 * s, y - 0.1 * s, 0.78 * s, y + 0.12 * s], 200, 340, fill=(150, 165, 190), width=int(0.012 * s))
+    d.ellipse([0.26 * s, 0.34 * s, 0.42 * s, 0.5 * s], fill=(200, 190, 170))
     d.ellipse([0.29 * s, 0.37 * s, 0.39 * s, 0.47 * s], fill=(60, 40, 35))
     icon_save(img, "bedong")
 
@@ -811,30 +811,95 @@ def note_icon():
 
 
 def launcher_icons():
-    def draw(s, pad):
+    """The ghost as the app icon: a pitch-black hooded figure flecked with
+    ash, two glowing white eyes, a wide grin of needle teeth and a glitch."""
+    def draw(s, pad, bg):
         S = 4
-        img = Image.new("RGBA", (s * S, s * S), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
         z = s * S
-        cx = z / 2
-        # dress
-        d.polygon([(cx - z * 0.26, z * (0.98 - pad)), (cx + z * 0.26, z * (0.98 - pad)), (cx + z * 0.09, z * 0.5), (cx - z * 0.09, z * 0.5)], fill=(205, 205, 195, 255))
-        # face
-        d.ellipse([cx - z * 0.085, z * 0.3, cx + z * 0.085, z * 0.5], fill=(215, 210, 200, 255))
-        rr = rng(3)
-        for _ in range(120):
-            x0 = cx + rr.normal(0, z * 0.05)
-            d.line([(x0, z * 0.26), (x0 + rr.normal(0, z * 0.02), z * rr.uniform(0.45, 0.82))], fill=(6, 6, 8, 255), width=max(1, int(z * 0.006)))
-        d.ellipse([cx + z * 0.015, z * 0.38, cx + z * 0.045, z * 0.4], fill=(190, 20, 20, 255))
-        return img.resize((s, s), Image.LANCZOS)
+        img = Image.new("RGBA", (z, z), bg)
+        if bg[3]:
+            # a faint ember glow behind the head
+            yy, xx = np.mgrid[0:z, 0:z] / z
+            g = np.exp(-(((xx - 0.5) / 0.32) ** 2 + ((yy - 0.42) / 0.3) ** 2))
+            a = np.asarray(img, np.float32)
+            a[..., 0] += g * 72
+            a[..., 1] += g * 30
+            a[..., 2] += g * 26
+            img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+        d = ImageDraw.Draw(img)
+        k = 1.0 - 2.0 * pad
 
-    bg = Image.new("RGBA", (192, 192), (10, 10, 14, 255))
-    fg = draw(192, 0.05)
-    bg.alpha_composite(fg)
-    bg.save(os.path.join(TEX, "icon_192.png"))
-    big_bg = Image.new("RGBA", (432, 432), (10, 10, 14, 255))
-    big_bg.save(os.path.join(TEX, "icon_bg_432.png"))
-    draw(432, 0.2).save(os.path.join(TEX, "icon_fg_432.png"))
+        def P(x, y):
+            return (z * (pad + x * k), z * (pad + y * k))
+
+        def R(x0, y0, x1, y1):
+            a0, b0 = P(x0, y0)
+            a1, b1 = P(x1, y1)
+            return [a0, b0, a1, b1]
+
+        # hair falling like a hood and cloak, down past the bottom edge
+        cloak = [P(0.5, 0.02), P(0.66, 0.07), P(0.76, 0.22), P(0.8, 0.42), P(0.86, 0.66), P(0.98, 0.9)]
+        cloak += [(cloak[-1][0] + z * 0.05, z * 1.02), (z - cloak[-1][0] - z * 0.05, z * 1.02)]
+        cloak += [(z - x, y) for x, y in reversed([P(0.5, 0.02), P(0.66, 0.07), P(0.76, 0.22), P(0.8, 0.42), P(0.86, 0.66), P(0.98, 0.9)])][:-1]
+        d.polygon(cloak, fill=(3, 3, 5, 255))
+        d.ellipse(R(0.3, 0.02, 0.7, 0.4), fill=(3, 3, 5, 255))
+        # the face in the hood, a shade less black; the chin paler
+        d.ellipse(R(0.37, 0.24, 0.63, 0.66), fill=(16, 15, 17, 255))
+        d.ellipse(R(0.42, 0.56, 0.58, 0.69), fill=(58, 57, 58, 255))
+        # strands of hair over the face
+        rr = rng(3)
+        for _ in range(70):
+            x0 = rr.uniform(0.36, 0.64)
+            if 0.44 < x0 < 0.56:
+                continue
+            y1 = rr.uniform(0.45, 0.75)
+            d.line([P(x0, 0.2), P(x0 + rr.normal(0, 0.015), y1)], fill=(2, 2, 4, 255), width=max(1, int(z * 0.005)))
+        # the grin: a wide dark mouth full of thin pale teeth
+        d.chord(R(0.38, 0.43, 0.62, 0.61), 8, 172, fill=(4, 2, 3, 255))
+        for i in range(15):
+            t = i / 14.0
+            ang = math.radians(12 + t * 156)
+            cx, cy = P(0.5 + 0.115 * math.cos(ang), 0.52 + 0.085 * math.sin(ang))
+            top = P(0.5 + 0.115 * math.cos(ang), 0.515)[1]
+            d.line([(cx, top), (cx, cy)], fill=(205, 200, 190, 255), width=max(1, int(z * 0.004)))
+        # eyes, then their glow
+        glow = Image.new("L", (z, z), 0)
+        gd = ImageDraw.Draw(glow)
+        for ex in (0.435, 0.565):
+            gd.ellipse(R(ex - 0.034, 0.38, ex + 0.034, 0.42), fill=255)
+        halo = glow.filter(ImageFilter.GaussianBlur(z * 0.025))
+        a = np.asarray(img, np.float32)
+        h = np.asarray(halo, np.float32)[..., None] / 255.0 * 1.6
+        e = np.asarray(glow, np.float32)[..., None] / 255.0
+        a[..., :3] = a[..., :3] * (1 - np.clip(h, 0, 1)) + np.array([235, 238, 245]) * np.clip(h, 0, 1)
+        a[..., :3] = a[..., :3] * (1 - e) + 255 * e
+        img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+        d = ImageDraw.Draw(img)
+        # pale ash specks on the black
+        mask = np.asarray(img, np.uint8)
+        for _ in range(90):
+            x, y = rr.uniform(0.18, 0.82), rr.uniform(0.05, 1.0)
+            px, py = P(x, y)
+            if 0 <= px < z and 0 <= py < z and mask[int(py), int(px), :3].max() < 20 and mask[int(py), int(px), 3] > 0:
+                rad = rr.uniform(0.35, 0.8) * S * s / 192.0
+                c = int(rr.uniform(120, 200))
+                d.ellipse([px - rad, py - rad, px + rad, py + rad], fill=(c, c, c - 6, 255))
+        # glitch: bands of the picture torn sideways
+        out = img.copy()
+        for y0, hgt, dx in ((0.395, 0.03, 0.035), (0.62, 0.018, -0.05), (0.2, 0.012, 0.03)):
+            a0, b0 = P(0.0, y0)
+            b1 = P(0.0, y0 + hgt)[1]
+            band = img.crop((0, int(b0), z, int(b1)))
+            out.paste(band, (int(dx * z * k), int(b0)), band)
+        return out.resize((s, s), Image.LANCZOS)
+
+    draw(192, 0.05, (10, 10, 14, 255)).save(os.path.join(TEX, "icon_192.png"))
+    # adaptive icon: the same ember glow on the background layer
+    yy, xx = np.mgrid[0:432, 0:432] / 432.0
+    g = np.exp(-(((xx - 0.5) / 0.19) ** 2 + ((yy - 0.45) / 0.18) ** 2))
+    bga = np.dstack([10 + g * 72, 10 + g * 30, 14 + g * 26, np.full_like(g, 255)])
+    Image.fromarray(np.clip(bga, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(TEX, "icon_bg_432.png"))
+    draw(432, 0.2, (0, 0, 0, 0)).save(os.path.join(TEX, "icon_fg_432.png"))
     print("   launcher icons")
 
 
@@ -847,6 +912,11 @@ WRITINGS = {
     "writing_atas": (["DIA MENANGIS", "DI ATAS"], 1024, 512, 502),
     "writing_kembalikan": (["KEMBALIKAN"], 1024, 320, 503),
     "writing_dingin": (["IA KEDINGINAN"], 1024, 224, 504),
+    # English versions: the game shows these unless it is set to Indonesian
+    "writing_anakku_en": (["WHERE IS", "MY BABY"], 1024, 512, 511),
+    "writing_atas_en": (["CRYING", "UPSTAIRS"], 1024, 512, 512),
+    "writing_kembalikan_en": (["GIVE IT BACK"], 1024, 320, 513),
+    "writing_dingin_en": (["SO COLD"], 1024, 224, 514),
 }
 
 
@@ -1002,9 +1072,9 @@ def main():
     soft_dot()
     painting_family()
     painting_woman()
-    key_icon("key_melati", (180, 170, 150, 255), (245, 245, 235, 255), (230, 215, 120, 255), 5)
-    key_icon("key_kamboja", (175, 150, 110, 255), (240, 225, 205, 255), (230, 180, 60, 255), 5)
-    key_icon("key_kenanga", (150, 160, 120, 255), (215, 215, 110, 255), (140, 120, 40, 255), 6, long_petal=True)
+    key_icon("key_melati", (180, 170, 150, 255), (245, 245, 235, 255), (225, 160, 60, 255), 6, long_petal=True)
+    key_icon("key_kamboja", (175, 150, 110, 255), (200, 38, 32, 255), (30, 24, 24, 255), 4)
+    key_icon("key_kenanga", (150, 160, 120, 255), (70, 125, 60, 255), (45, 80, 40, 255), 3, long_petal=True)
     key_icon("key_tungku", (120, 112, 104, 255), (0, 0, 0, 0), (0, 0, 0, 0), 0, big=True)
     camera_icon()
     battery_icon()

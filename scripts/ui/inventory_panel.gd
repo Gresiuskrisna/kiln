@@ -28,7 +28,7 @@ func _ready() -> void:
 	panel.add_child(v)
 	var top := HBoxContainer.new()
 	v.add_child(top)
-	for t in [["items", "BARANG"], ["notes", "CATATAN"]]:
+	for t in [["items", tr("ITEMS")], ["notes", tr("NOTES")]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -42,10 +42,10 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
-	var stats := UITheme.label("Catatan ditemukan: %d / %d" % [Game.notes_found(), Game.NOTES.size()], 24, UITheme.DIM, "italic")
+	var stats := UITheme.label(tr("Notes found: %d / %d") % [Game.notes_found(), Game.NOTES.size()], 24, UITheme.DIM, "italic")
 	stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(stats)
-	var x := UITheme.button("TUTUP", close, 26, 170)
+	var x := UITheme.button(tr("CLOSE"), close, 26, 170)
 	top.add_child(x)
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -72,7 +72,7 @@ func _ready() -> void:
 	_detail_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_text.custom_minimum_size.x = 400
 	detail.add_child(_detail_text)
-	_use_btn = UITheme.button("GUNAKAN", _use, 26, 220)
+	_use_btn = UITheme.button(tr("USE"), _use, 26, 220)
 	_use_btn.visible = false
 	detail.add_child(_use_btn)
 	_show("items")
@@ -92,7 +92,7 @@ func _show(tab: String) -> void:
 	if tab == "items":
 		var list := Game.item_list()
 		if list.is_empty():
-			_content.add_child(UITheme.label("Tas masih kosong.", 26, UITheme.DIM, "italic"))
+			_content.add_child(UITheme.label(tr("Your bag is empty."), 26, UITheme.DIM, "italic"))
 		var grid := GridContainer.new()
 		grid.columns = 4
 		grid.add_theme_constant_override("h_separation", 12)
@@ -112,7 +112,7 @@ func _show(tab: String) -> void:
 				continue
 			any = true
 			var b := Button.new()
-			b.text = Game.NOTES[nid]["title"]
+			b.text = tr(Game.NOTES[nid]["title"])
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.custom_minimum_size = Vector2(520, 58)
 			b.add_theme_font_size_override("font_size", 26)
@@ -122,9 +122,9 @@ func _show(tab: String) -> void:
 				open_note.emit(id2))
 			_content.add_child(b)
 		if not any:
-			_content.add_child(UITheme.label("Belum ada catatan.", 26, UITheme.DIM, "italic"))
-		_detail_title.text = "Catatan"
-		_detail_text.text = "Ketuk judul untuk membaca lagi.\n\nTemukan semua %d catatan untuk mengetahui seluruh kisahnya." % Game.NOTES.size()
+			_content.add_child(UITheme.label(tr("No notes yet."), 26, UITheme.DIM, "italic"))
+		_detail_title.text = tr("Notes")
+		_detail_text.text = tr("Tap a title to read it again.\n\nFind all %d notes to learn the whole story.") % Game.NOTES.size()
 		_detail_icon.texture = load("res://textures/icons/note.png")
 
 
@@ -151,18 +151,18 @@ func _select_item(id: String) -> void:
 	_selected = id
 	var it: Dictionary = Game.ITEMS[id]
 	_detail_icon.texture = load("res://textures/icons/%s.png" % it["icon"])
-	_detail_title.text = it["name"]
+	_detail_title.text = tr(it["name"])
 	var extra := ""
 	if id == "battery":
-		extra = "\n\nDaya sekarang: %d%%" % roundi(float(Game.state["battery"]))
-	_detail_text.text = it["desc"] + extra
+		extra = "\n\n" + tr("Charge now: %d%%") % roundi(float(Game.state["battery"]))
+	_detail_text.text = tr(it["desc"]) + extra
 	_use_btn.visible = id == "battery"
 
 
 func _use() -> void:
 	if _selected == "battery":
 		if float(Game.state["battery"]) >= 99.0:
-			_detail_text.text = Game.ITEMS["battery"]["desc"] + "\n\nBaterai masih penuh."
+			_detail_text.text = tr(Game.ITEMS["battery"]["desc"]) + "\n\n" + tr("The battery is still full.")
 			return
 		Game.use_battery()
 		_show("items")

@@ -74,17 +74,20 @@ jobs:
       - name: Cek semua skrip
         run: timeout 300 godot --headless res://tests/check_scripts.tscn
 
+      - name: Cek terjemahan (Inggris dan Indonesia)
+        run: timeout 300 godot --headless res://tests/check_lang.tscn
+
       - name: Export APK
         run: |
           mkdir -v -p build
-          godot --headless --verbose --export-debug "Android" build/tungku.apk
+          godot --headless --verbose --export-debug "Android" build/lullaby-of-ash.apk
           ls -la build
 
       - name: Simpan sebagai artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tungku-apk
-          path: build/tungku.apk
+          name: lullaby-of-ash-apk
+          path: build/lullaby-of-ash.apk
 
       - name: Baca nomor versi
         id: ver
@@ -95,7 +98,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Tungku v${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
+          name: Lullaby of Ash v${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
           prerelease: false
           make_latest: true
-          files: build/tungku.apk
+          files: build/lullaby-of-ash.apk

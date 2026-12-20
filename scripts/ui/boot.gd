@@ -24,8 +24,8 @@ func _ready() -> void:
 		icon.draw_rect(Rect2(c + Vector2(-50, -6), Vector2(18, 38)), col)
 		icon.draw_rect(Rect2(c + Vector2(32, -6), Vector2(18, 38)), col))
 	v.add_child(icon)
-	v.add_child(UITheme.label("Gunakan headphone.", 34, UITheme.INK, "serif", HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UITheme.label("Matikan lampu. Jangan bermain sendirian... atau justru bermainlah sendirian.", 24, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UITheme.label(tr("Use headphones."), 34, UITheme.INK, "serif", HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UITheme.label(tr("Turn off the lights. Don't play alone... or perhaps you should."), 24, UITheme.DIM, "italic", HORIZONTAL_ALIGNMENT_CENTER))
 	modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 1.0, 1.0)
