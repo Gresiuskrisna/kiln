@@ -90,6 +90,16 @@ func _run() -> void:
 		await _house_tour(prefix)
 		get_tree().quit()
 		return
+	if only == "menu":
+		Settings.first_run = false
+		var m: Node = await goto_scene("res://scenes/menu.tscn")
+		await wait(2.5)
+		await shot(prefix + "menu_dark")
+		m._strike()
+		await wait(0.2)
+		await shot(prefix + "menu_flash")
+		get_tree().quit()
+		return
 	# menu: first launch (brightness check), then the real menu
 	Settings.first_run = true
 	await goto_scene("res://scenes/menu.tscn")
@@ -244,7 +254,7 @@ func _house_tour(prefix: String) -> void:
 	if _arg("writings", "") != "":
 		for wid in HouseData.WRITINGS:
 			w.add_writing(wid)
-	# --ghost=x;y;z;face_x;face_z;pose;lean;scream  (she stands there for the shots)
+	# --ghost=x;y;z;face_x;face_z;pose;lean;scream[;glow]  (she stands there for the shots)
 	var gh := _arg("ghost", "")
 	if gh != "":
 		var g := gh.split(";")
@@ -255,6 +265,14 @@ func _house_tour(prefix: String) -> void:
 		if g.size() > 7 and g[7] == "1":
 			w.ghost.model.reveal_face(true)
 			w.ghost.model.scream(true)
+		if g.size() > 8:
+			w.ghost.model.set_glow(float(g[8]))
+	# --haunt=0..1: the glitch bars of her presence
+	if _arg("haunt", "") != "":
+		w.hud.set_haunt(float(_arg("haunt", "0")))
+	# --light=0: flashlight off (how she looks in the dark)
+	if _arg("light", "") == "0":
+		pl.flashlight_on = false
 	# --at=x;y;z;yaw;pitch;name;wait  (several separated by "|")
 	var at := _arg("at", "")
 	if at != "":

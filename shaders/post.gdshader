@@ -16,6 +16,9 @@ uniform float warmth = 0.0;
 uniform float sharpen = 0.0;
 uniform float sharpen_px = 1.0;
 uniform float glitch = 0.0;
+// Her presence nearby (0..1): the picture breaks into dark sliding bars in
+// short bursts, like a camcorder losing its signal.
+uniform float haunt = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -23,6 +26,16 @@ float hash(vec2 p) {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
+	float hbar = 0.0;
+	if (haunt > 0.001) {
+		float burst = step(0.85 - 0.6 * haunt, hash(vec2(floor(TIME * 5.0), 4.1)));
+		float tf = floor(TIME * 16.0);
+		float row = floor(uv.y * 36.0);
+		float x0 = hash(vec2(row, tf + 1.3)) * 0.9 - 0.1;
+		float x1 = x0 + 0.12 + 0.5 * hash(vec2(row, tf + 2.9));
+		hbar = burst * step(0.93 - 0.13 * haunt, hash(vec2(row, tf))) * step(x0, uv.x) * step(uv.x, x1);
+		uv.x += (hash(vec2(row, tf + 6.1)) - 0.5) * 0.06 * hbar;
+	}
 	if (glitch > 0.001) {
 		// Horizontal tearing: random bands slide sideways, a few frames at a time.
 		float t = floor(TIME * 24.0);
@@ -83,6 +96,7 @@ void fragment() {
 		col = mix(col, vec3(0.9, 0.1, 0.08) * l * 2.0, sl * glitch);
 	}
 
+	col *= 1.0 - hbar * (0.45 + 0.35 * haunt);
 	col = mix(col, vec3(0.45, 0.0, 0.0), damage * 0.7 * (1.0 - v * 0.6));
 	col *= 1.0 - fade_black;
 	COLOR = vec4(col, 1.0);

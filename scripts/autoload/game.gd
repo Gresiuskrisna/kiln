@@ -37,7 +37,10 @@ const NOTES := {
 "Halo semuanya, balik lagi di Uji Nyali bareng Laras! Malam ini aku di rumah keluarga Wiryodiningrat. Kata warga, rumah ini kosong sejak 1932, dan tiap malam Jumat ada yang ketawa dari loteng."
 
 [02:31]
-"...tadi ada yang lewat di tangga. Putih. Rambutnya panjang banget, sampai pinggang."
+"...tadi ada yang lewat di tangga. Hitam semua, kayak habis kebakar. Rambutnya panjang banget, sampai pinggang. Matanya putih... nyala."
+
+[02:40]
+"Dia senyum ke aku. Giginya kecil-kecil, runcing, banyak banget."
 
 [02:58]
 "Kak Raka, kalau Kakak nonton ini, aku nggak becanda. Pintunya nggak bisa dibuka. Dia nanya terus, Kak. Pelan banget, di kupingku...

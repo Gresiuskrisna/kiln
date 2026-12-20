@@ -408,7 +408,9 @@ func _process(delta: float) -> void:
 		_flash = maxf(0.0, _flash - delta * 2.6)
 	RenderingServer.global_shader_parameter_set("lightning", _flash)
 	env.ambient_light_energy = 0.05 + _flash * 0.55
-	ghost.visible = _flash > 0.25 and _ghost_z > -15.5
+	# Her eyes are always there in the dark; the lightning shows the rest.
+	ghost.visible = _ghost_z > -15.5
+	ghost.eyes_only(_flash <= 0.25)
 	if _thunder_t > 0.0:
 		_thunder_t -= delta
 		if _thunder_t <= 0.0:

@@ -32,6 +32,8 @@ var _sub_t := 0.0
 var _hint_t := 0.0
 var _obj_t := 0.0
 var _fear := 0.0
+var _haunt := 0.0
+var _haunt_target := 0.0
 var _damage := 0.0
 var _nv := 0.0
 var _nv_target := 0.0
@@ -243,6 +245,11 @@ func set_fear(f: float) -> void:
 	_fear = f
 
 
+## How close and plain she is (0..1): the picture tears in dark bars.
+func set_haunt(v: float) -> void:
+	_haunt_target = v
+
+
 func set_nv(on: bool) -> void:
 	_nv_target = 1.0 if on else 0.0
 
@@ -437,6 +444,9 @@ func _process(delta: float) -> void:
 	if _glitch > 0.0:
 		_glitch = maxf(0.0, _glitch - delta)
 		post.set_shader_parameter("glitch", clampf(_glitch * 2.5, 0.0, 1.0))
+	if _haunt != _haunt_target:
+		_haunt = move_toward(_haunt, _haunt_target, delta * (3.0 if _haunt_target > _haunt else 1.2))
+		post.set_shader_parameter("haunt", _haunt)
 	nv_overlay.visible = _nv > 0.5
 	if nv_overlay.visible:
 		nv_overlay.queue_redraw()

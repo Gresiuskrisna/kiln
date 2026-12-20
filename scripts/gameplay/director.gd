@@ -127,6 +127,16 @@ func _update_fear(delta: float) -> void:
 	fear = lerpf(fear, target, 1.0 - exp(-(3.0 if target > fear else 0.6) * delta))
 	player.fear = fear
 	hud.set_fear(fear)
+	# Near her the picture breaks up: plainly when she is in view, faintly
+	# when she is right behind you.
+	var haunt := 0.0
+	if ghost.visible and (ghost.active or ghost.state == Ghost.S.SCRIPTED) and not player.dead:
+		var hd := ghost.distance_to_player()
+		if ghost.on_screen:
+			haunt = clampf(1.0 - (hd - 1.5) / 7.5, 0.0, 1.0)
+		elif hd < 4.0:
+			haunt = 0.25 * clampf(1.0 - (hd - 1.0) / 3.0, 0.0, 1.0)
+	hud.set_haunt(haunt)
 	# heartbeat
 	if fear > 0.18:
 		_beat_t -= delta
