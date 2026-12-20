@@ -68,12 +68,21 @@ var _step_phase := 0.0
 var _last_step := 0
 var _light_xf := Transform3D.IDENTITY
 var _shake := 0.0
+## Degrees taken off the field of view (a snap zoom for scares), and how
+## fast it springs back.
+var _fov_kick := 0.0
+var _look_snap := 7.0
+var _fov_back := 1.0
+const BASE_FOV := 72.0
 var _look_at := Vector3.ZERO
 var _look_at_t := 0.0
 var _hide_yaw := 0.0
 var _hide_lim := Vector2(0.6, 0.38)
 var _flicker := 0.0
 var _flicker_next := 4.0
+## The flashlight is dead for a while (director's blackout).
+var _blackout := 0.0
+var _blackout_len := 0.0
 var _breath_cd := 0.0
 var _target_t := 0.0
 var _air_vel := 0.0
@@ -406,6 +415,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	if dead:
+		# Keep the camera alive for the death scare: snap look, zoom, shake.
+		_scare_cam(delta)
 		return
 	clock += delta
 	var t := Time.get_ticks_msec() / 1000.0
@@ -425,16 +436,8 @@ func _process(delta: float) -> void:
 		head.position.y = _head_h
 	cam.position = cam.position.lerp(bob + sh, 1.0 - exp(-14.0 * delta)) + Vector3(tremble, 0, 0)
 	cam.rotation.z = lerpf(cam.rotation.z, -velocity.dot(global_transform.basis.x) * 0.006 + sh.x * 0.3, 1.0 - exp(-8.0 * delta))
-	# forced look (scripted scares, being caught)
-	if _look_at_t > 0.0:
-		_look_at_t -= delta
-		var to := _look_at - cam.global_position
-		var want_yaw := atan2(-to.x, -to.z)
-		var want_pitch := atan2(to.y, Vector2(to.x, to.z).length())
-		var k := 1.0 - exp(-7.0 * delta)
-		yaw = lerp_angle(yaw, want_yaw, k)
-		pitch = lerpf(pitch, clampf(want_pitch, -1.2, 1.2), k)
-		_apply_look()
+	_forced_look(delta)
+	_update_fov(delta)
 	_update_flashlight(delta)
 	_update_battery(delta)
 	_update_breath(delta)
@@ -462,7 +465,18 @@ func _update_flashlight(delta: float) -> void:
 	if _flicker > 0.0:
 		_flicker -= delta
 		e *= 0.15 if fmod(_flicker * 31.0, 1.0) > 0.5 else 1.0
-	var on := flashlight_on and not dead
+	if _blackout > 0.0:
+		_blackout -= delta
+		var since := _blackout_len - _blackout
+		if since < 0.8:
+			# stutters out...
+			e *= 0.06 if fmod(since * since * 30.0 + since * 6.0, 1.0) > 0.6 - since * 0.6 else 1.0
+		elif _blackout < 0.5:
+			# ...and stutters back
+			e *= 0.06 if fmod(_blackout * 19.0, 1.0) > 0.45 else 1.0
+		else:
+			e = 0.0
+	var on := flashlight_on and not dead and e > 0.001
 	flashlight.visible = on
 	flashlight.light_energy = e
 	halo.visible = on and Settings.quality >= 1
@@ -722,9 +736,53 @@ func climb_to(pos: Vector3, new_yaw: float, text := "") -> void:
 	controls_locked = false
 
 
-func look_at_point(p: Vector3, seconds := 1.2) -> void:
+func look_at_point(p: Vector3, seconds := 1.2, snap := 7.0) -> void:
 	_look_at = p
 	_look_at_t = seconds
+	_look_snap = snap
+
+
+## Forced look (scripted scares, being caught).
+func _forced_look(delta: float) -> void:
+	if _look_at_t <= 0.0:
+		return
+	_look_at_t -= delta
+	var to := _look_at - cam.global_position
+	var want_yaw := atan2(-to.x, -to.z)
+	var want_pitch := atan2(to.y, Vector2(to.x, to.z).length())
+	var k := 1.0 - exp(-_look_snap * delta)
+	yaw = lerp_angle(yaw, want_yaw, k)
+	pitch = lerpf(pitch, clampf(want_pitch, -1.2, 1.2), k)
+	_apply_look()
+
+
+func _update_fov(delta: float) -> void:
+	_fov_kick = move_toward(_fov_kick, 0.0, delta * _fov_back * maxf(_fov_kick, 4.0))
+	cam.fov = BASE_FOV - _fov_kick
+
+
+## Snap-zoom by deg degrees; it eases back at `back` (higher is faster).
+func fov_punch(deg: float, back := 1.0) -> void:
+	_fov_kick = maxf(_fov_kick, deg)
+	_fov_back = back
+
+
+func _scare_cam(delta: float) -> void:
+	_forced_look(delta)
+	_update_fov(delta)
+	_shake = maxf(0.0, _shake - delta * 1.2)
+	var sh := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.05
+	cam.position = cam.position.lerp(sh, 1.0 - exp(-20.0 * delta))
+
+
+## Kill the flashlight for `seconds`: it stutters out, stays dark, comes back.
+func blackout(seconds: float) -> void:
+	_blackout = seconds
+	_blackout_len = seconds
+
+
+func in_blackout() -> bool:
+	return _blackout > 0.0
 
 
 func shake(amount: float) -> void:
@@ -747,9 +805,10 @@ func caught(ghost_pos: Vector3) -> bool:
 	if is_hiding:
 		await exit_hide(true)
 	controls_locked = true
-	look_at_point(ghost_pos + Vector3(0, 1.55, 0), 2.5)
-	shake(1.0)
-	Settings.vibrate(400)
+	look_at_point(ghost_pos + Vector3(0, 1.58, 0), 2.5, 22.0)
+	shake(1.2)
+	fov_punch(24.0, 0.35)
+	Settings.vibrate(600)
 	caught_signal.emit(fatal)
 	if fatal:
 		dead = true

@@ -240,6 +240,21 @@ func _house_tour(prefix: String) -> void:
 		await wait(1.2)
 		await shot(prefix + s[0])
 	print("tour ms ", Time.get_ticks_msec() - t0)
+	# --writings=1: every blood writing on the walls
+	if _arg("writings", "") != "":
+		for wid in HouseData.WRITINGS:
+			w.add_writing(wid)
+	# --ghost=x;y;z;face_x;face_z;pose;lean;scream  (she stands there for the shots)
+	var gh := _arg("ghost", "")
+	if gh != "":
+		var g := gh.split(";")
+		var gp := Vector3(float(g[0]), float(g[1]), float(g[2]))
+		w.ghost.appear_at(gp, Vector3(float(g[3]), gp.y, float(g[4])), 9999.0, 0.0)
+		w.ghost.model.set_pose(g[5])
+		w.ghost.model.set_lean(float(g[6]))
+		if g.size() > 7 and g[7] == "1":
+			w.ghost.model.reveal_face(true)
+			w.ghost.model.scream(true)
 	# --at=x;y;z;yaw;pitch;name;wait  (several separated by "|")
 	var at := _arg("at", "")
 	if at != "":

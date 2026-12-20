@@ -196,6 +196,7 @@ VOWELS = {
     "o": ([500, 900, 2830, 3800], [1.0, 0.6, 0.2, 0.1]),
     "u": ([370, 950, 2670, 3700], [1.0, 0.35, 0.12, 0.06]),
     "m": ([260, 1050, 2500, 3500], [1.0, 0.12, 0.05, 0.02]),
+    "n": ([280, 1500, 2600, 3500], [1.0, 0.15, 0.06, 0.02]),
     "r": ([350, 1200, 1650, 3500], [1.0, 0.5, 0.35, 0.1]),
     "l": ([360, 1000, 2800, 3600], [1.0, 0.4, 0.2, 0.1]),
     "S": ([4800, 6500, 8000, 9500], [0.6, 1.0, 0.8, 0.5]),
@@ -561,6 +562,13 @@ def whisper_word(seed, word):
         add(0.2, ("u", "u"))
         add(0.06, ("l", "l"), 0.6, "flat")
         add(0.45, ("l", "a"), 1.0, "long")
+    elif word == "anakku":  # "a-nak-ku", the last vowel drawn out
+        add(0.26, ("a", "a"), 0.8)
+        add(0.06, ("n", "n"), 0.5, "flat")
+        add(0.24, ("n", "a"))
+        sil(0.05)
+        add(0.03, ("K", "K"), 0.9, "flat")
+        add(0.7, ("u", "u"), 1.0, "long")
     y = voice([dict(dur=0.1, env="sil", amp=0, voiced=0)] + S, seed, breath=0.0, fscale=1.08, bw_scale=1.5, trans=0.3)
     return y
 
@@ -665,6 +673,77 @@ def sob(seed):
     return reverb(y, 2.2, 0.4, 0.03, seed + 1, 4000)
 
 
+def ghost_breath(seed):
+    """A slow, wet exhale right at the ear, then a faint catch in the throat."""
+    r = rng(seed)
+    segs = [dict(dur=0.15, env="sil", amp=0, voiced=0, v=("a", "a"), f0=(160, 160)),
+            dict(dur=0.5, v=("u", "a"), voiced=0, noise=1.0, amp=0.55, env="swell"),
+            dict(dur=1.1, v=("a", "u"), voiced=0.08, noise=1.0, amp=1.0, env="long", f0=(140, 110)),
+            dict(dur=0.25, env="sil", amp=0, voiced=0),
+            dict(dur=0.18, f0=(170, 120), v=("u", "u"), voiced=0.5, noise=0.6, amp=0.35, env="syll")]
+    y = voice(segs, seed, jitter=0.06, breath=0.4, tilt=1.4, fscale=0.9, bw_scale=1.4)
+    # saliva crackle
+    n = len(y)
+    cr = np.zeros(n)
+    for k in range(18):
+        place(cr, click(0.004, 2500, 7000, 0.0008, seed + 10 + k) * r.uniform(0.05, 0.18), r.uniform(0.6, 1.6))
+    y = lp(y, 5000) + cr
+    return reverb_st(y, 0.6, 0.12, 0.005, seed + 2, 6000)
+
+
+def ghost_skip(seed):
+    """Stop-motion lurch: a reversed breathy swell slammed shut, tape crackle."""
+    n = secs(0.42)
+    t = np.arange(n) / SR
+    w = make_whisper(seed, 0.6)[:n]
+    w = np.pad(w, (0, max(0, n - len(w))))[:n][::-1]
+    env = (t / t[-1]) ** 3
+    x = w * env * 1.6
+    x += bp(white(n, seed + 1), 300, 3000) * env * 0.5
+    stutter = (np.floor(t * 60) % 2 == 0).astype(float) * (t > 0.25)
+    x = x * (1.0 - 0.8 * stutter)
+    hit = thump(90, 40, 0.25, 0.05, 900, 0.8, seed + 2)
+    y = np.zeros(secs(0.75))
+    place(y, x, 0.0)
+    place(y, hit * 0.9, 0.4)
+    place(y, click(0.01, 1500, 9000, 0.002, seed + 3) * 0.8, 0.4)
+    return np.tanh(2.0 * y) * 0.8
+
+
+def power_down(seed):
+    """Mains hum sagging to nothing as the lights in the hall die."""
+    n = secs(2.2)
+    t = np.arange(n) / SR
+    f = 100.0 * np.exp(-t * 0.9) + 18.0
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    hum = np.sin(ph) + 0.5 * np.sin(2 * ph) + 0.3 * np.sign(np.sin(3 * ph)) * 0.3
+    env = np.minimum(t / 0.05, 1) * np.exp(-t / 0.9)
+    buzz = bp(white(n, seed), 2000, 6000) * np.exp(-t / 0.15) * 0.3
+    y = hum * env * 0.6 + buzz
+    return reverb(lp(y, 4000), 1.4, 0.3, 0.01, seed + 1)
+
+
+def candle_snuff(seed):
+    """A cold puff snuffs a candle: soft breathy whoosh, then a tiny wick hiss."""
+    n = secs(0.7)
+    t = np.arange(n) / SR
+    puff = bp(white(n, seed), 150, 1800) * np.minimum(t / 0.03, 1) * np.exp(-t / 0.11)
+    hiss = bp(white(n, seed + 1), 3000, 9000) * np.exp(-np.maximum(t - 0.05, 0) / 0.07) * (t > 0.05) * 0.25
+    return reverb(lp(puff, 2500) + hiss, 0.8, 0.2, 0.01, seed + 2)
+
+
+def scare_hit(seed):
+    """Jump-scare impact: sub drop, metallic screech and a burst of noise."""
+    n = secs(2.4)
+    t = np.arange(n) / SR
+    boom = np.pad(thump(55, 28, 1.6, 0.5, 300, 0.6, seed), (0, n))[:n] * 1.6
+    scr = (saw(1900, n, seed) + saw(2015, n, seed + 1) + saw(3150, n, seed + 2) * 0.5)
+    scr = bp(scr, 1200, 7000) * np.exp(-t / 0.5) * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * t)) * 0.35
+    burst = bp(white(n, seed + 3), 400, 9000) * np.exp(-t / 0.12) * 0.9
+    y = np.tanh(2.2 * (boom + scr + burst)) * 0.9
+    return reverb_st(y, 1.6, 0.3, 0.01, seed + 4)
+
+
 # ============================================================ BUILD
 def build_ghost():
     print("[ghost]")
@@ -672,7 +751,7 @@ def build_ghost():
     write("ghost_laugh2", ghost_laugh(23, 600, 6, 1.2))
     w = make_whisper(31, 9.0)
     write("ghost_whisper_loop", loopify(reverb(w, 1.2, 0.3, 0.02, 3, tail=True)[:len(w)], 0.8), loop=True)
-    for i, word in enumerate(["raka", "laras", "pulang"]):
+    for i, word in enumerate(["raka", "laras", "pulang", "anakku"]):
         y = whisper_word(40 + i, word)
         y = np.concatenate([y, np.zeros(secs(0.4))])
         write("whisper_" + word, reverb_st(y, 1.4, 0.35, 0.02, 60 + i))
@@ -682,6 +761,11 @@ def build_ghost():
     write("ghost_wail", ghost_wail(100))
     write("baby_cry", baby_cry(110))
     write("ghost_sob", sob(120))
+    write("ghost_breath", ghost_breath(130))
+    write("ghost_skip", ghost_skip(140))
+    write("power_down", power_down(150))
+    write("scare_hit", scare_hit(160), peak_db=-0.3)
+    write("candle_snuff", candle_snuff(170), peak_db=-4.0)
 
 
 def build_player():

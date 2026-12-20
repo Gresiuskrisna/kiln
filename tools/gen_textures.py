@@ -838,6 +838,146 @@ def launcher_icons():
     print("   launcher icons")
 
 
+
+# ---------------------------------------------------------------- blood writing
+# Smeared, dripping capitals daubed on the walls as the story darkens.
+# id: (lines, width px, height px, seed). The quad in game has the same aspect.
+WRITINGS = {
+    "writing_anakku": (["DI MANA", "ANAKKU"], 1024, 512, 501),
+    "writing_atas": (["DIA MENANGIS", "DI ATAS"], 1024, 512, 502),
+    "writing_kembalikan": (["KEMBALIKAN"], 1024, 320, 503),
+    "writing_dingin": (["IA KEDINGINAN"], 1024, 224, 504),
+}
+
+
+def _writing_font(size):
+    from PIL import ImageFont
+    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                 os.path.join(ROOT, "fonts", "SpecialElite-Regular.ttf")):
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+
+def _blur(a, radius):
+    img = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), "L")
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(radius)), np.float32) / 255.0
+
+
+def blood_writing(name):
+    lines, W, H, seed = WRITINGS[name]
+    r = rng(seed)
+    S = 2  # draw at 2x, downsample at the end for clean edges
+    w, h = W * S, H * S
+    slot = h / len(lines)
+    # fit the longest line
+    probe = _writing_font(200)
+    # the strokes are thickened below, so leave room between letters
+    widest = max(sum(probe.getlength(c) + 200 * 0.08 for c in ln) for ln in lines)
+    size = int(min(200 * (w * 0.86) / widest, slot * 0.62))
+    font = _writing_font(size)
+    mask = Image.new("L", (w, h), 0)
+    for li, ln in enumerate(lines):
+        total = sum(font.getlength(c) + size * 0.08 for c in ln) * 1.02
+        x = (w - total) * 0.5 + r.uniform(-0.02, 0.02) * w
+        base = slot * li + slot * 0.12 + r.uniform(-0.03, 0.03) * slot
+        slope = r.uniform(-0.035, 0.035)
+        for c in ln:
+            adv = font.getlength(c)
+            if c != " ":
+                g = Image.new("L", (int(size * 1.8), int(size * 1.8)), 0)
+                gs = r.uniform(0.9, 1.1)
+                gf = _writing_font(max(8, int(size * gs)))
+                ImageDraw.Draw(g).text((size * 0.4, size * 0.25), c, font=gf, fill=255)
+                # thicken to an even, round-ended finger stroke
+                g = g.filter(ImageFilter.MaxFilter(int(size * 0.07) | 1))
+                g = g.rotate(r.uniform(-10, 10), resample=Image.BICUBIC, center=(size * 0.9, size * 0.9))
+                # squash or stretch a little, like a hurried hand
+                g = g.resize((int(g.width * r.uniform(0.88, 1.08)), int(g.height * r.uniform(0.92, 1.1))), Image.BICUBIC)
+                ox = int(x - size * 0.4)
+                oy = int(base + slope * (x - w * 0.5) + r.uniform(-0.07, 0.07) * size - size * 0.25)
+                patch = Image.new("L", (w, h), 0)
+                patch.paste(g, (ox, oy))
+                mask = Image.fromarray(np.maximum(np.asarray(mask), np.asarray(patch)))
+            x += (adv + size * 0.08) * r.uniform(0.98, 1.05) * (0.9 if c == "I" else 1.0)
+    m = np.asarray(mask, np.float32) / 255.0
+    # Finger-painted: wobbly blobby outline instead of crisp type.
+    m = _blur(m, 3.5 * S)
+    wob = fbm(h, w, 2.2, seed + 1)
+    t = 0.5 + (wob - 0.5) * 0.35
+    paint = smooth(t - 0.1, t + 0.1, m)
+    # Drips running down from the lower edges of strokes.
+    dr = Image.new("L", (w, h), 0)
+    dd = ImageDraw.Draw(dr)
+    low = (paint[:-6] > 0.6) & (paint[6:] < 0.1)
+    ys, xs = np.nonzero(low)
+    if len(xs):
+        pick = r.random(len(xs)) < (0.05 / S)
+        cols_used = set()
+        for y0, x0 in zip(ys[pick], xs[pick]):
+            if x0 // (6 * S) in cols_used:
+                continue
+            cols_used.add(x0 // (6 * S))
+            wd = r.uniform(2.0, 6.0) * S
+            ln = r.choice([r.uniform(8, 40), r.uniform(30, 110), r.uniform(60, 170)], p=[0.5, 0.35, 0.15]) * S
+            ln = min(ln, h - y0 - 8 * S)
+            if ln < 6:
+                continue
+            xw = float(x0)
+            steps = int(ln / 2)
+            for k in range(steps):
+                f = k / max(steps - 1, 1)
+                rad = wd * (1.0 - 0.45 * f) * 0.5
+                xw += r.uniform(-0.25, 0.25)
+                yy = y0 + k * 2
+                dd.ellipse([xw - rad, yy - rad, xw + rad, yy + rad], fill=255)
+            br = wd * 0.75
+            yy = y0 + steps * 2
+            dd.ellipse([xw - br, yy - br * 1.1, xw + br, yy + br * 1.2], fill=255)
+    drips = np.asarray(dr.filter(ImageFilter.GaussianBlur(0.8 * S)), np.float32) / 255.0
+    # Spatter flicked off the fingers.
+    sp = Image.new("L", (w, h), 0)
+    sd = ImageDraw.Draw(sp)
+    ys2, xs2 = np.nonzero(paint > 0.7)
+    for i in range(int(40 * len(lines))):
+        if not len(xs2):
+            break
+        j = r.integers(len(xs2))
+        a = r.uniform(0, 2 * np.pi)
+        dist = r.uniform(12, 60) * S
+        cx, cy = xs2[j] + np.cos(a) * dist, ys2[j] + np.sin(a) * dist * 0.6
+        rad = r.uniform(0.8, 3.2) * S
+        sd.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=int(r.uniform(150, 255)))
+    spat = np.asarray(sp, np.float32) / 255.0
+    # Smear: where the hand dragged, the paint is thin and streaky.
+    streak = fbm(h, w, 2.0, seed + 2, ax=0.05, ay=1.0)
+    thin = smooth(0.2, 0.75, streak)
+    alpha = np.maximum(paint * (0.72 + 0.28 * thin), drips * 0.95)
+    alpha = np.maximum(alpha, spat)
+    # A faint smudged halo where the wall soaked some up.
+    halo = _blur(paint, 10 * S) * 0.18 * fbm(h, w, 2.0, seed + 3)
+    alpha = np.clip(np.maximum(alpha, halo), 0, 1)
+    # Colour: dark clotted red where thick, browner where thin; darker rims.
+    thick = _blur(alpha, 2.5 * S)
+    rim = np.clip(alpha - _blur(alpha, 4 * S), 0, 1)
+    dark = col(0.24, 0.015, 0.012)
+    thinc = col(0.34, 0.07, 0.04)
+    rgb = lerp(thinc, dark, smooth(0.3, 0.9, thick))
+    fresh = drips[..., None] * 0.6
+    rgb = rgb * (1 - fresh) + col(0.33, 0.02, 0.015) * fresh
+    rgb = rgb * (1.0 - 0.45 * rim[..., None])
+    rgb *= (0.85 + 0.3 * fbm(h, w, 2.4, seed + 4))[..., None]
+    out = np.dstack([np.clip(rgb, 0, 1), alpha * 0.96])
+    img = Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA").resize((W, H), Image.LANCZOS)
+    img.save(os.path.join(TEX, name + ".png"), optimize=True)
+    print("  ", name, W, "x", H)
+
+
+def blood_writings():
+    for n in WRITINGS:
+        blood_writing(n)
+
+
 def main():
     print("textures ->", TEX)
     wallpaper("wallpaper_green", col(0.36, 0.42, 0.36), col(0.25, 0.31, 0.27), 1)
@@ -872,6 +1012,7 @@ def main():
     bedong_icon()
     note_icon()
     launcher_icons()
+    blood_writings()
 
 
 if __name__ == "__main__":

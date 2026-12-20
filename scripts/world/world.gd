@@ -13,6 +13,11 @@ var floors := {}
 var doors := {}
 var lights: Array[FlickerLight] = []
 var light_floor := {}
+## Candle flame meshes and their floors (snuffed in a blackout).
+var flames: Array[MeshInstance3D] = []
+var flame_floor := {}
+## Blood writing shown so far (id -> MeshInstance3D).
+var writings := {}
 var light_by_name := {}
 var dyn := {}
 var pickups := {}
@@ -291,6 +296,8 @@ func _spawn_dynamic(dyn_list: Array) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = f["p"]
 		(floors[f["f"]] as Node3D).add_child(mi)
+		flames.append(mi)
+		flame_floor[mi] = f["f"]
 		# A soft halo around each flame: the bloom a camera would see.
 		var g := MeshInstance3D.new()
 		g.mesh = halo
@@ -801,6 +808,9 @@ func _apply_state() -> void:
 		_set_kiln_burning(true)
 	if Game.flag("ladder_down"):
 		_deploy_ladder(true)
+	for wid in HouseData.WRITINGS:
+		if Game.flag("writing_" + wid):
+			add_writing(wid)
 	for p in HouseData.NOTE_SPAWNS:
 		pass
 
@@ -1024,6 +1034,64 @@ func random_room_point(room_id: String) -> Vector3:
 		if absf(q.y - Ghost.NAV_LIFT - y0) < 0.3 and q.x > rc[0] and q.x < rc[2] and q.z > rc[1] and q.z < rc[3]:
 			return q
 	return best
+
+
+## Blood writing on a wall (HouseData.WRITINGS). fade: seconds to bleed in.
+func add_writing(id: String, fade := 0.0) -> void:
+	if writings.has(id) or not HouseData.WRITINGS.has(id):
+		return
+	Game.set_flag("writing_" + id)
+	var d: Dictionary = HouseData.WRITINGS[id]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://textures/writing_%s.png" % id)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.3
+	mat.metallic_specular = 0.65
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var q := QuadMesh.new()
+	q.size = Vector2(d["s"][0], d["s"][1])
+	var mi := MeshInstance3D.new()
+	mi.name = "Writing_" + id
+	mi.mesh = q
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var n: String = d["n"]
+	var normal: Vector3 = {"+z": Vector3.BACK, "-z": Vector3.FORWARD, "+x": Vector3.RIGHT, "-x": Vector3.LEFT}[n]
+	var p: Array = d["p"]
+	mi.position = Vector3(p[0], HouseData.FLOOR_Y[d["f"]] + float(p[1]), p[2]) + normal * (HouseBuilder.T + 0.006)
+	mi.rotation.y = {"+z": 0.0, "-z": PI, "+x": PI * 0.5, "-x": -PI * 0.5}[n]
+	(floors[d["f"]] as Node3D).add_child(mi)
+	writings[id] = mi
+	if fade > 0.0:
+		mat.albedo_color = Color(1, 1, 1, 0)
+		create_tween().tween_property(mat, "albedo_color:a", 1.0, fade).set_ease(Tween.EASE_IN)
+
+
+## Centre of a writing on its wall, or INF if it is not there.
+func writing_pos(id: String) -> Vector3:
+	var mi: MeshInstance3D = writings.get(id)
+	return mi.global_position if mi else Vector3.INF
+
+
+## Lights and candle flames still burning near p on floor f, farthest first.
+## Each entry: [distance, node] where node is a FlickerLight or a flame mesh.
+func burning_near(p: Vector3, f: String, r: float) -> Array:
+	var out := []
+	var fire: FlickerLight = light_by_name.get("kiln_fire")
+	for l in lights:
+		if not is_instance_valid(l) or l == fire or l.mode == "dead" or light_floor.get(l, "") != f:
+			continue
+		var d := l.global_position.distance_to(p)
+		if d < r:
+			out.append([d, l])
+	for m in flames:
+		if not is_instance_valid(m) or not m.visible or flame_floor.get(m, "") != f:
+			continue
+		var d2 := m.global_position.distance_to(p)
+		if d2 < r:
+			out.append([d2, m])
+	out.sort_custom(func(a, b): return a[0] > b[0])
+	return out
 
 
 func is_safe_room(p: Vector3) -> bool:

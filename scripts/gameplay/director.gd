@@ -36,6 +36,21 @@ var _ending_started := false
 var _stalk_t := 25.0
 var _asleep_t := 0.0
 const WAKE_AFTER := 210.0
+## Once she is awake: scripted scares (she stands behind you, peers round a
+## door frame, the lights die), more often as the story darkens.
+var _scare_t := 50.0
+var _scare_cd := {"behind": 0.0, "peek": 0.0, "blackout": 0.0}
+var _behind_n := 0
+var _blackout_running := false
+const DREAD_ITEMS := ["key_melati", "key_kamboja", "key_kenanga", "bedong", "crank", "key_tungku"]
+## What Raka says the first time the beam finds each blood writing.
+const WRITING_LINES := {
+	"anakku": "Raka: \"Di mana anakku\"... Ini ditulis pakai darah?",
+	"atas": "Raka: \"Di atas\"... Kamar bayi di lantai atas?",
+	"kembalikan": "(Darahnya masih basah...)",
+	"dingin": "Raka: \"Ia kedinginan\"... Bayinya. Tungku itu...",
+}
+var _writing_t := 0.0
 
 
 func setup(w: Node) -> void:
@@ -43,6 +58,8 @@ func setup(w: Node) -> void:
 	player = w.player
 	ghost = w.ghost
 	hud = w.hud
+	ghost.lurk_seen.connect(_on_lurk_seen)
+	ghost.lurk_missed.connect(_on_lurk_missed)
 
 
 func start() -> void:
@@ -74,12 +91,24 @@ func _process(delta: float) -> void:
 	_update_props(delta)
 	_update_watchers(delta)
 	_update_stalker(delta)
+	_update_scares(delta)
+	_update_writings(delta)
 	_update_floor_ambience()
 	if not _outside:
 		_event_t -= delta
 		if _event_t <= 0.0:
-			_event_t = randf_range(22.0, 55.0)
+			var dr := dread()
+			_event_t = randf_range(lerpf(22.0, 12.0, dr), lerpf(55.0, 30.0, dr))
 			_random_event()
+
+
+## 0..1: how far into the story (and so how bad things are).
+func dread() -> float:
+	var n := 0
+	for it in DREAD_ITEMS:
+		if Game.has_item(it) or (it == "bedong" and Game.flag("bedong_chase")):
+			n += 1
+	return n / float(DREAD_ITEMS.size())
 
 
 func _update_fear(delta: float) -> void:
@@ -224,7 +253,7 @@ func _update_watchers(delta: float) -> void:
 				_window_watch = false
 				_window_figure()
 	# Hall apparition: wait until the player looks west down the hallway.
-	if _hall_watch > 0.0:
+	if _hall_watch > 0.0 and ghost.state != Ghost.S.SCRIPTED:
 		_hall_watch -= delta
 		var hp := Vector3(-14.2, 1.3, 1.5)
 		if player.cam.is_position_in_frustum(hp) and player.global_position.distance_to(hp) > 7.0:
@@ -303,6 +332,7 @@ func _wake_ghost() -> void:
 	Audio.play("ghost_laugh", -6.0, "Voice")
 	strike(0.8)
 	ghost.activate(true)
+	world.add_writing("anakku", 4.0)
 	await get_tree().create_timer(2.5).timeout
 	Game.subtitle.emit("Raka: Ada orang lain di rumah ini...", 3.0)
 	hud.hint("Dia sudah bangun. Kalau dia mengejar, larilah dan bersembunyi di lemari atau kolong ranjang.", 6.0)
@@ -321,7 +351,10 @@ func _update_stalker(delta: float) -> void:
 		return
 	_stalk_t -= delta
 	if _stalk_t <= 0.0:
-		_stalk_t = randf_range(30.0, 50.0) if _glimpse() else 2.0
+		var shown := _peek() if randf() < 0.4 else false
+		if not shown:
+			shown = _glimpse()
+		_stalk_t = randf_range(30.0, 50.0) if shown else 2.0
 
 
 func _glimpse() -> bool:
@@ -355,6 +388,295 @@ func _glimpse() -> bool:
 				l.flicker_burst(1.5)
 		return true
 	return false
+
+
+## The first time the flashlight finds a blood writing: a sting and a line.
+func _update_writings(delta: float) -> void:
+	_writing_t -= delta
+	if _writing_t > 0.0 or world.writings.is_empty() or player.dead:
+		return
+	_writing_t = 0.2
+	for id in world.writings.keys():
+		if Game.flag("seen_writing_" + id):
+			continue
+		var c: Vector3 = world.writing_pos(id)
+		var d := c.distance_to(player.cam.global_position)
+		if d > 8.0 or not player.cam.is_position_in_frustum(c):
+			continue
+		if not (player.light_shining_at(c, 8.0) or player.nv_on or d < 3.0):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(player.cam.global_position, c, 1 | 2)
+		q.exclude = [player.get_rid()]
+		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and (hit["position"] as Vector3).distance_to(c) > 0.4:
+			continue
+		Game.set_flag("seen_writing_" + id)
+		Audio.play("stinger_violin", -8.0, "Music")
+		player.shake(0.15)
+		Game.subtitle.emit(WRITING_LINES.get(id, ""), 4.0)
+		return
+
+
+# ---------------------------------------------------------------- scares
+func _update_scares(delta: float) -> void:
+	for k in _scare_cd.keys():
+		_scare_cd[k] = maxf(0.0, float(_scare_cd[k]) - delta)
+	if _outside or not Game.flag("ghost_active") or Game.flag("finale_done") or not world.nav_ready:
+		return
+	_scare_t -= delta
+	if _scare_t > 0.0:
+		return
+	if not _scare_ok():
+		_scare_t = 3.0
+		return
+	var dr := dread()
+	var kinds := ["behind", "peek", "blackout"]
+	kinds.shuffle()
+	for kind in kinds:
+		if float(_scare_cd[kind]) > 0.0:
+			continue
+		var ok := false
+		match kind:
+			"behind":
+				ok = _behind_you()
+			"peek":
+				ok = _peek()
+			"blackout":
+				ok = _blackout()
+		if ok:
+			_scare_cd[kind] = lerpf(120.0, 75.0, dr)
+			_scare_t = randf_range(lerpf(60.0, 32.0, dr), lerpf(95.0, 55.0, dr))
+			return
+	_scare_t = 4.0
+
+
+## Quiet moment: she is not hunting, not in view, and the player is free.
+func _scare_ok() -> bool:
+	if _blackout_running or _finale_running or player.dead or player.is_hiding or player.controls_locked or player.climbing:
+		return false
+	if world.is_safe_room(player.global_position):
+		return false
+	if not (ghost.state == Ghost.S.WANDER or ghost.state == Ghost.S.VANISHED):
+		return false
+	return not ghost.on_screen and ghost.distance_to_player() > 9.0
+
+
+## She stands right behind you. Turn round and she screams in your face;
+## keep walking and she follows a step behind until she loses interest.
+func _behind_you() -> bool:
+	var me := player.global_position
+	var back := player.global_transform.basis.z
+	back.y = 0.0
+	if back.length() < 0.1:
+		return false
+	back = back.normalized()
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for i in 10:
+		var want := me + back.rotated(Vector3.UP, randf_range(-0.5, 0.5)) * randf_range(1.6, 2.1)
+		var p: Vector3 = ghost.nav_point(want)
+		if absf(p.y - me.y) > 0.5:
+			continue
+		var dist := Vector2(p.x - me.x, p.z - me.z).length()
+		if dist < 1.3 or dist > 2.6 or world.is_safe_room(p):
+			continue
+		var head := p + Vector3(0, 1.5, 0)
+		if player.cam.is_position_in_frustum(head):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(player.cam.global_position, head, 1 | 2)
+		q.exclude = [player.get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			continue
+		ghost.lurk(p, me, 7.0, "jolt")
+		_behind_n += 1
+		var ear := player.cam.global_position + (head - player.cam.global_position).normalized() * 0.5
+		Audio.play_3d("ghost_breath", ear, -2.0, null, 1.2, 8.0, "Voice")
+		if _behind_n <= 2:
+			Game.subtitle.emit("(Bau melati... tepat di belakangmu. Jangan menoleh.)", 4.0)
+		else:
+			Game.subtitle.emit("(Napas dingin di tengkukmu...)", 3.0)
+		return true
+	return false
+
+
+## She peers round the frame of an open door ahead, then draws back.
+func _peek() -> bool:
+	var cam := player.cam
+	var me := player.global_position
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var cands := []
+	for dn in world.door_list():
+		var d: Door = dn
+		if d.is_closed() or d.lock != "" or d.ext or d.kind == "double":
+			continue
+		var dp := d.global_position
+		if absf(dp.y - me.y) > 0.6:
+			continue
+		var dist := Vector2(dp.x - me.x, dp.z - me.z).length()
+		if dist < 4.5 or dist > 13.0:
+			continue
+		if not cam.is_position_in_frustum(dp + Vector3(0, 1.3, 0)):
+			continue
+		cands.append(d)
+	cands.shuffle()
+	for dn2 in cands:
+		var d2: Door = dn2
+		var p := _peek_spot(d2, 0.55)
+		if p == Vector3.INF:
+			continue
+		var chest := p + Vector3(0, 1.3, 0)
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, chest, 1 | 2)
+		q.exclude = [player.get_rid()]
+		if not space.intersect_ray(q).is_empty() or world.is_safe_room(p):
+			continue
+		ghost.lurk(p, me, 6.0, "peek")
+		# Lean her head out toward the middle of the doorway, if that is sideways for her.
+		var toward := -d2.global_transform.basis.x
+		var side := toward.dot(ghost.global_transform.basis.x)
+		if absf(side) > 0.3:
+			ghost.model.set_lean(-signf(side) * 0.42 * clampf(absf(side) * 1.4, 0.0, 1.0))
+		if randf() < 0.5:
+			Audio.play_3d("whisper_anakku", chest, -12.0, null, 2.0, 16.0, "Voice")
+		return true
+	return false
+
+
+## Where she can stand `depth` metres beyond an open doorway so that she is
+## half behind the free-edge jamb, as seen from the camera. INF if none.
+func _peek_spot(d: Door, depth: float) -> Vector3:
+	var c := d.to_local(player.cam.global_position)
+	var sgn := 1.0 if c.z > 0.0 else -1.0
+	var px := c.x
+	var pz := c.z * sgn
+	if pz < 0.6:
+		return Vector3.INF
+	var hw := d.width * 0.5
+	var t := HouseBuilder.T
+	# The band of x visible at that depth runs between the rays grazing
+	# the jamb corners.
+	var lo := -INF
+	var hi := INF
+	for cz in [t, -t]:
+		lo = maxf(lo, px + (-hw - px) * (pz + depth) / (pz - cz))
+		hi = minf(hi, px + (hw - px) * (pz + depth) / (pz - cz))
+	var x := hi - 0.06
+	if x < lo + 0.15:
+		return Vector3.INF
+	var want := d.to_global(Vector3(x, 0.0, -depth * sgn))
+	var p: Vector3 = ghost.nav_point(want)
+	if Vector2(p.x - want.x, p.z - want.z).length() > 0.3 or absf(p.y - d.global_position.y) > 0.4:
+		return Vector3.INF
+	return p
+
+
+## The lights nearby die one by one, then the flashlight. When it comes
+## back, she may be standing right in front of you.
+func _blackout() -> bool:
+	_blackout_seq()
+	return true
+
+
+func _blackout_seq() -> void:
+	_blackout_running = true
+	var me := player.global_position
+	var near: Array = world.burning_near(me, world.player_floor, 15.0)
+	var dead_lights: Array[FlickerLight] = []
+	var dead_flames: Array[Node3D] = []
+	var bulbs := false
+	if not near.is_empty():
+		Audio.play("wind_gust", -12.0, "Ambience")
+	var n := 0
+	for e in near:
+		var node: Node3D = e[1]
+		if node is FlickerLight:
+			var l := node as FlickerLight
+			l.set_dim(0.0)
+			dead_lights.append(l)
+			if l.mode == "candle":
+				Audio.play_3d("candle_snuff", l.global_position, -6.0, null, 1.5, 10.0)
+			else:
+				bulbs = true
+				Audio.play_3d("bulb_pop", l.global_position, -4.0, null, 2.0, 18.0)
+			await get_tree().create_timer(0.4).timeout
+		else:
+			node.visible = false
+			dead_flames.append(node)
+			n += 1
+			if n % 3 == 1:
+				Audio.play_3d("candle_snuff", node.global_position, -9.0, null, 1.0, 8.0, "SFX", randf_range(0.9, 1.15))
+			await get_tree().create_timer(0.12).timeout
+	if bulbs:
+		Audio.play("power_down", -8.0)
+	await get_tree().create_timer(0.4).timeout
+	var dark := randf_range(3.4, 4.4)
+	player.blackout(dark)
+	Audio.play("flashlight_click", -10.0, "SFX", 0.8)
+	await get_tree().create_timer(1.2).timeout
+	# In the dark, close: breathing, or her bare feet on the boards.
+	var around := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 1.4
+	if randf() < 0.5:
+		Audio.play_3d("ghost_breath", player.cam.global_position + around, -4.0, null, 1.5, 10.0, "Voice")
+	else:
+		Audio.play_3d("whisper_close", player.cam.global_position + around, -6.0, null, 1.5, 10.0, "Voice")
+	await get_tree().create_timer(maxf(0.3, dark - 1.2 - 0.6)).timeout
+	# The beam stutters back...
+	if ghost.active and ghost.state != Ghost.S.CHASE and ghost.state != Ghost.S.KILL and not player.is_hiding and randf() < 0.6:
+		var p := _front_point(2.4, 3.4)
+		if p != Vector3.INF:
+			ghost.lurk(p, player.global_position, 3.0, "jolt")
+	await get_tree().create_timer(5.0).timeout
+	# ...and the house lights itself again, by itself.
+	for l in dead_lights:
+		if is_instance_valid(l):
+			l.set_dim(1.0)
+			l.flicker_burst(0.6)
+		await get_tree().create_timer(0.3).timeout
+	var relit := false
+	for f in dead_flames:
+		if is_instance_valid(f):
+			f.visible = true
+			relit = true
+		await get_tree().create_timer(0.05).timeout
+	if relit:
+		Game.subtitle.emit("(Lilin-lilin menyala lagi... sendiri.)", 3.0)
+	_blackout_running = false
+
+
+## A spot in plain view straight ahead, on the player's floor, or INF.
+func _front_point(dmin: float, dmax: float) -> Vector3:
+	var me := player.global_position
+	var fwd := -player.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for i in 8:
+		var want := me + fwd.rotated(Vector3.UP, randf_range(-0.25, 0.25)) * randf_range(dmin, dmax)
+		var p: Vector3 = ghost.nav_point(want)
+		if absf(p.y - me.y) > 0.5 or world.is_safe_room(p):
+			continue
+		var d := Vector2(p.x - me.x, p.z - me.z).length()
+		if d < dmin * 0.7 or d > dmax * 1.2:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(player.cam.global_position, p + Vector3(0, 1.3, 0), 1 | 2)
+		q.exclude = [player.get_rid()]
+		if space.intersect_ray(q).is_empty():
+			return p
+	return Vector3.INF
+
+
+func _on_lurk_seen(kind: String) -> void:
+	if kind != "jolt":
+		return
+	# You turned round: now she knows where you are.
+	await get_tree().create_timer(randf_range(3.0, 5.0)).timeout
+	if ghost.active and not player.dead and not world.is_safe_room(player.global_position):
+		ghost.close_in(player.global_position)
+		Game.subtitle.emit("(Dia tahu kamu di sini.)", 3.0)
+
+
+func _on_lurk_missed(kind: String) -> void:
+	if kind == "jolt":
+		Audio.play_3d("whisper_anakku", player.cam.global_position + player.global_transform.basis.z * 1.5, -10.0, null, 1.5, 10.0, "Voice")
+		Game.subtitle.emit("(...anakku...  Bau melati memudar.)", 3.5)
 
 
 ## A nearby unlocked door the player is not looking at swings open slowly.
@@ -489,7 +811,13 @@ func on_pickup(item: String, _pid: String) -> void:
 		"key_melati":
 			autosave()
 			_wake_ghost()
-		"key_kamboja", "key_kenanga", "crank", "key_tungku":
+		"key_kamboja", "crank":
+			autosave()
+		"key_kenanga":
+			world.add_writing("atas", 3.0)
+			autosave()
+		"key_tungku":
+			world.add_writing("dingin", 3.0)
 			autosave()
 		"bedong":
 			_rock["rocking_chair"] = 0.0
@@ -498,6 +826,7 @@ func on_pickup(item: String, _pid: String) -> void:
 			Audio.play("baby_cry", -2.0, "Voice")
 			await get_tree().create_timer(2.0).timeout
 			Game.subtitle.emit("\"KEMBALIKAN ANAKKU!\"", 2.5)
+			world.add_writing("kembalikan", 2.5)
 			strike(1.0)
 			for l in world.lights:
 				if is_instance_valid(l) and l.global_position.distance_to(player.global_position) < 14.0:

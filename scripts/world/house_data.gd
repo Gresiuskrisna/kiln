@@ -408,6 +408,16 @@ const TRIGGERS := [
 	{"id": "well", "f": "L1", "rect": [5.5, -25.5, 12.5, -18.5]},
 ]
 
+# Blood writing that appears as the story darkens: floor, centre (x, height
+# above the floor, z) on a wall line, the way it faces, size in metres (the
+# same aspect as its texture, textures/writing_<id>.png).
+const WRITINGS := {
+	"anakku": {"f": "L1", "p": [6.2, 1.75, 0.0], "n": "+z", "s": [2.2, 1.1]},
+	"atas": {"f": "L1", "p": [0.95, 1.65, 0.0], "n": "-z", "s": [1.5, 0.75]},
+	"kembalikan": {"f": "L2", "p": [5.6, 1.75, 0.0], "n": "+z", "s": [2.6, 0.8125]},
+	"dingin": {"f": "B", "p": [-1.0, 2.52, -1.65], "n": "+x", "s": [2.0, 0.4375]},
+}
+
 # Where the ghost likes to wander (room ids). Safe rooms & attic excluded.
 const GHOST_ROOMS := ["foyer", "living", "dining", "hall1", "library", "servant", "gudang", "kitchen", "bath1",
 	"galeri", "putri", "nursery", "hall2", "darsono", "sewing", "storage2", "pusaka", "bath2",

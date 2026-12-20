@@ -56,6 +56,15 @@ var _screen_t := 0.0
 var _prev_hide := false
 var _dissolve := 0.0
 var _dissolve_target := 0.0
+## Lurking (scripted): she reacts to being looked at. "jolt": she was behind
+## you, lunges and is gone. "peek": she watches from a doorway and draws back.
+var _lurk := ""
+var _seen_hold := 0.0
+## Chase: every few seconds she skips ahead like missing film frames.
+var _skip_t := 2.0
+signal lurk_seen(kind: String)
+## A lurk ran out without the player ever looking at her.
+signal lurk_missed(kind: String)
 
 
 func setup(w: Node, p: Player) -> void:
@@ -120,13 +129,39 @@ func is_checking_player_spot() -> bool:
 ## Stand still somewhere, watching, then vanish (seconds) or when the player comes near.
 func appear_at(pos: Vector3, face: Vector3, seconds := 3.0, vanish_near := 4.0) -> void:
 	_set_state(S.SCRIPTED)
+	_lurk = ""
+	path = PackedVector3Array()
 	global_position = pos
 	_face(face, 1.0)
 	_set_shown(true)
 	model.set_pose("idle")
+	model.set_lean(0.0)
 	_scripted_t = seconds
 	_scripted_vanish_near = vanish_near
 	path = PackedVector3Array()
+
+
+## Stand at pos until the player looks at her, or until seconds run out.
+## kind "jolt": she keeps a step behind the player and screams when seen.
+## kind "peek": she peers round a door frame (lean, radians) and draws back.
+func lurk(pos: Vector3, face: Vector3, seconds: float, kind: String, lean := 0.0) -> void:
+	appear_at(pos, face, seconds, 0.0 if kind == "jolt" else 2.5)
+	_lurk = kind
+	_seen_hold = 0.0
+	_repath_t = 0.0
+	model.set_lean(lean)
+	if kind == "jolt":
+		model.set_pose("reach")
+		model.reveal_face(true)
+
+
+## She knows roughly where you are: back out of sight a little way off,
+## then she comes to look.
+func close_in(at: Vector3) -> void:
+	if not active or state == S.CHASE or state == S.KILL:
+		return
+	_relocate(true)
+	_investigate(at)
 
 
 ## Walk along a straight line (scripted crossing), then vanish.
@@ -182,6 +217,9 @@ func _now() -> float:
 func _set_state(s: int) -> void:
 	state = s
 	state_t = 0.0
+	if s != S.SCRIPTED:
+		_lurk = ""
+		model.set_lean(0.0)
 	match s:
 		S.WANDER:
 			model.set_pose("walk")
@@ -252,7 +290,10 @@ func _tick_scripted(delta: float) -> void:
 	if not visible:
 		return
 	_scripted_t -= delta
-	if not path.is_empty() and path_i < path.size():
+	if _lurk != "":
+		if _tick_lurk(delta):
+			return
+	elif not path.is_empty() and path_i < path.size():
 		var to := path[path_i] - global_position
 		to.y = 0.0
 		if to.length() < 0.1:
@@ -267,7 +308,102 @@ func _tick_scripted(delta: float) -> void:
 		vanish(true)
 		return
 	if _scripted_t <= 0.0:
+		if _lurk != "":
+			lurk_missed.emit(_lurk)
+			_lurk = ""
+			path = PackedVector3Array()
 		vanish(true)
+
+
+## True when the lurk ended this frame.
+func _tick_lurk(delta: float) -> bool:
+	on_screen = _check_on_screen()
+	var me := player.global_position
+	if world.is_safe_room(me) or player.is_hiding:
+		_lurk = ""
+		path = PackedVector3Array()
+		vanish(true)
+		return true
+	var flat := me - global_position
+	flat.y = 0.0
+	if _lurk == "jolt":
+		# In a blackout she is only seen once the beam (or night vision) is back.
+		var lit := not player.in_blackout() or player.flashlight.visible or player.nv_on
+		if on_screen and lit:
+			_seen_hold += delta
+			if _seen_hold > 0.08:
+				_jolt(false)
+				return true
+		elif on_screen:
+			pass
+		elif flat.length() < 0.95:
+			# Backed right into her.
+			_jolt(true)
+			return true
+		else:
+			_seen_hold = 0.0
+			_lurk_follow(delta, flat.length())
+		return false
+	if not on_screen:
+		_seen_hold = maxf(0.0, _seen_hold - delta)
+		return false
+	_seen_hold += delta
+	if _seen_hold > 0.7:
+		_lurk = ""
+		path = PackedVector3Array()
+		lurk_seen.emit("peek")
+		# She draws back out of sight with a breath.
+		Audio.play_3d("ghost_breath", global_position + Vector3(0, 1.55, 0), -6.0, null, 2.0, 14.0, "Voice")
+		model.set_lean(0.0)
+		vanish(true)
+		return true
+	return false
+
+
+## Keep a step behind the player, out of view.
+func _lurk_follow(delta: float, dist: float) -> void:
+	if dist > 2.1:
+		_repath_t -= delta
+		if _repath_t <= 0.0 or path.is_empty() or path_i >= path.size():
+			_repath_t = 0.35
+			_goto(player.global_position)
+		_follow(delta, clampf((dist - 1.6) * 2.2, 0.6, 3.6))
+	_face(player.global_position, delta * 8.0)
+
+
+## Seen (or bumped into) up close: the jaw drops, a scream, and she is gone.
+func _jolt(from_behind: bool) -> void:
+	_lurk = ""
+	path = PackedVector3Array()
+	# Only the tween below makes her vanish, so the scream is seen.
+	_scripted_vanish_near = 0.0
+	_scripted_t = 2.0
+	var me := player.global_position
+	var dir := me - global_position
+	dir.y = 0.0
+	if dir.length() > 0.9:
+		global_position += dir.normalized() * minf(0.5, dir.length() - 0.8)
+	_face(me, 1.0)
+	model.set_pose("reach")
+	model.reveal_face(true)
+	model.scream(true)
+	if from_behind:
+		player.look_at_point(global_position + Vector3(0, 1.55, 0), 0.7, 26.0)
+	Audio.play("scare_hit", -2.0, "Music")
+	Audio.play_3d("ghost_scream", global_position + Vector3(0, 1.6, 0), -8.0, null, 3.0, 20.0, "Voice", 1.15)
+	player.shake(0.8)
+	player.fov_punch(10.0, 1.2)
+	Settings.vibrate(250)
+	lurk_seen.emit("jolt")
+	# Her face first; the picture only tears as she goes.
+	var tw := create_tween()
+	tw.tween_interval(0.55 if from_behind else 0.36)
+	tw.tween_callback(func():
+		model.scream(false)
+		if world.hud:
+			world.hud.glitch(0.35)
+		if state == S.SCRIPTED:
+			vanish(true))
 
 
 func _tick_ai(delta: float) -> void:
@@ -358,11 +494,16 @@ func _visibility(dist: float) -> float:
 func _check_on_screen() -> bool:
 	if not visible:
 		return false
-	var hp := global_position + Vector3(0, 1.3, 0)
-	if not player.cam.is_position_in_frustum(hp):
-		return false
-	var q := PhysicsRayQueryParameters3D.create(player.cam.global_position, hp, 1 | 2)
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	# Her chest, or failing that her head (it sticks out when she peers
+	# round a door frame).
+	var cam := player.cam
+	for hp in [global_position + Vector3(0, 1.3, 0), model.head.global_position]:
+		if not cam.is_position_in_frustum(hp):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, hp, 1 | 2)
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return true
+	return false
 
 
 func _ambient_sounds(delta: float, dist: float) -> void:
@@ -464,6 +605,11 @@ func _tick_chase(delta: float, dist: float) -> void:
 	if dist < KILL_DIST and not player.is_hiding and not safe and not player.dead and not player.climbing:
 		_catch()
 		return
+	_skip_t -= delta
+	if _skip_t <= 0.0:
+		_skip_t = randf_range(1.6, 3.4)
+		if on_screen and dist > 4.5 and not safe:
+			_skip_ahead(minf(randf_range(1.0, 1.7), dist - 3.2))
 	if _follow(delta, CHASE_SPEED * (1.08 if dist > 12.0 else 1.0)) and not sees_player:
 		_start_search(last_seen)
 		return
@@ -505,6 +651,33 @@ func _tick_search(delta: float) -> void:
 	if wait_t <= 0.0:
 		search_spot = null
 		state_t = 0.0
+
+
+## Jump `amount` metres along the current path in one frame, like a missing
+## stretch of film: a flicker, a crackle, and she is suddenly closer.
+func _skip_ahead(amount: float) -> void:
+	if path.is_empty() or path_i >= path.size() or amount <= 0.2:
+		return
+	var left := amount
+	var p := global_position
+	while left > 0.0 and path_i < path.size():
+		var tgt := path[path_i]
+		var seg := tgt - p
+		seg.y = 0.0
+		var l := seg.length()
+		if l <= left:
+			p = Vector3(tgt.x, tgt.y, tgt.z)
+			left -= l
+			path_i += 1
+		else:
+			p += seg / l * left
+			left = 0.0
+	if _check_doors(global_position, p):
+		return
+	global_position = p
+	_dissolve = 0.45
+	Audio.play_3d("ghost_skip", global_position + Vector3(0, 1.4, 0), -4.0, null, 3.0, 22.0, "SFX", randf_range(0.9, 1.1))
+	player.shake(0.12)
 
 
 func _start_chase(silent: bool) -> void:
@@ -576,13 +749,18 @@ func _catch() -> void:
 	_face(pp, 1.0)
 	model.set_pose("reach")
 	model.reveal_face(true)
+	model.scream(true)
 	Audio.play("ghost_scream", 3.0, "Voice", randf_range(0.95, 1.05))
+	Audio.play("scare_hit", 0.0, "Music")
 	Audio.play("death_sting", -2.0, "Music")
+	if world.hud:
+		world.hud.glitch(0.25)
 	var fatal: bool = await player.caught(global_position)
 	world.director.on_caught(fatal)
 	if fatal:
 		return
 	await get_tree().create_timer(1.3).timeout
+	model.scream(false)
 	player.recover_from_catch(player.global_position - global_position)
 	saw_hide = null
 	suspicion = 0.0

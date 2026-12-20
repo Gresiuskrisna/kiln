@@ -12,6 +12,8 @@ var arm_r: Node3D
 var hair_front: Node3D
 var face: MeshInstance3D
 var eyes: MeshInstance3D
+## The gaping mouth, separate so the jaw can drop open when she screams.
+var mouth: MeshInstance3D
 var pose := "idle"
 var speed := 0.0
 var _t := 0.0
@@ -21,6 +23,12 @@ var _twitch_rot := Vector3.ZERO
 var _reveal := 0.0
 var _reveal_target := 0.0
 var _reach := 0.0
+var _scream := 0.0
+var _scream_target := 0.0
+var _head_y := 1.62
+## Sideways lean (radians), for peering round a door frame.
+var _lean := 0.0
+var _lean_target := 0.0
 
 
 static func _mat(albedo: Color, rough: float, rim: float, sway: float, sway_top: float, sway_len: float, grime := 0.0, spec := 0.5) -> ShaderMaterial:
@@ -93,16 +101,32 @@ func _ready() -> void:
 	kf.color = Color(0.0, 0.0, 0.0)
 	for sx in [-1.0, 1.0]:
 		kf.sphere("black", Vector3(sx * 0.034, 0.022, -0.079), 0.028, 4, 8, Transform3D.IDENTITY, Vector3(1.15, 0.9, 0.55))
-	kf.sphere("black", Vector3(0, -0.06, -0.083), 0.028, 4, 8, Transform3D.IDENTITY, Vector3(0.8, 1.9, 0.5))
+	# Holes, not shapes: flat black with no shading at all.
+	var hole_m := StandardMaterial3D.new()
+	hole_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hole_m.albedo_color = Color(0.0, 0.0, 0.0)
 	face = MeshInstance3D.new()
 	face.mesh = kf.to_mesh()
+	face.set_surface_override_material(0, hole_m)
 	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	head.add_child(face)
+	var km := MeshKit.new()
+	km.color = Color(0.0, 0.0, 0.0)
+	# Pivot at the upper lip: scaling stretches the mouth downwards.
+	km.sphere("black", Vector3(0, -0.04, 0), 0.028, 5, 10, Transform3D.IDENTITY, Vector3(0.75, 1.45, 0.42))
+	mouth = MeshInstance3D.new()
+	mouth.mesh = km.to_mesh()
+	mouth.set_surface_override_material(0, hole_m)
+	mouth.position = Vector3(0, -0.022, -0.077)
+	mouth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(mouth)
 	var ke := MeshKit.new()
 	for sx in [-1.0, 1.0]:
-		ke.sphere("plain", Vector3(sx * 0.034, 0.025, -0.092), 0.0055, 3, 6)
+		ke.sphere("plain", Vector3(sx * 0.034, 0.0, 0.0), 0.0055, 3, 6)
 	eyes = MeshInstance3D.new()
 	eyes.mesh = ke.to_mesh()
+	# Origin on the eye line, so widening them (scale y) keeps them in place.
+	eyes.position = Vector3(0, 0.025, -0.092)
 	var eye_m := StandardMaterial3D.new()
 	eye_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	eye_m.albedo_color = Color(0.85, 0.85, 0.78)
@@ -200,7 +224,8 @@ func _process(delta: float) -> void:
 	var bob_f := 2.2 if chase else 1.1
 	body.position.y = 0.03 + sin(_t * bob_f * PI) * (0.025 if chase else 0.012)
 	body.rotation.x = lerpf(body.rotation.x, -0.22 if chase else (-0.06 if pose == "reach" else 0.04), 1.0 - exp(-3.0 * delta))
-	body.rotation.z = sin(_t * 0.7) * 0.03
+	_lean = lerpf(_lean, _lean_target, 1.0 - exp(-5.0 * delta))
+	body.rotation.z = sin(_t * 0.7) * 0.03 + _lean
 	# arms: hang + swing, or reach forward
 	var swing := sin(_t * bob_f * PI) * (0.25 if chase else 0.08) * clampf(speed, 0.0, 1.5)
 	arm_l.rotation = Vector3(lerpf(swing, -1.35, _reach), 0.0, lerpf(-0.05, -0.12, _reach))
@@ -216,8 +241,19 @@ func _process(delta: float) -> void:
 	if pose == "reach":
 		base_rot = Vector3(0.05, 0.0, 0.1 + sin(_t * 23.0) * 0.04)
 	var want := base_rot.lerp(_twitch_rot, _twitch * _twitch) if _twitch > 0.0 else base_rot
+	# Peering: the head cocks over much further than the body leans.
+	want.z += _lean * 1.1
 	var k := 1.0 - exp(-(28.0 if _twitch > 0.5 else 4.0) * delta)
 	head.rotation = head.rotation.lerp(want, k)
+	# Scream: the jaw drops far too wide and the head shudders.
+	_scream = lerpf(_scream, _scream_target, 1.0 - exp(-(14.0 if _scream_target > _scream else 3.0) * delta))
+	# The jaw hangs open down past the chin; the hole stays in the face.
+	mouth.scale = Vector3(1.0 + 0.5 * _scream, 1.0 + 0.5 * _scream, 1.0)
+	mouth.position.z = -0.077 + 0.007 * _scream
+	eyes.scale = Vector3(1.0 + 0.2 * _scream, 1.0 + 1.1 * _scream, 1.0)
+	if _scream > 0.05:
+		head.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.07 * _scream
+		head.position.y = _head_y + randf_range(-0.006, 0.006) * _scream
 	# hair parting (reveal the face)
 	_reveal = lerpf(_reveal, _reveal_target, 1.0 - exp(-6.0 * delta))
 	for c in hair_front.get_children():
@@ -231,8 +267,19 @@ func set_pose(p: String) -> void:
 	pose = p
 
 
+## Lean sideways by v radians (positive tips the head to her left, -X).
+func set_lean(v: float) -> void:
+	_lean_target = v
+
+
 func reveal_face(on: bool) -> void:
 	_reveal_target = 1.0 if on else 0.0
+
+
+func scream(on: bool) -> void:
+	_scream_target = 1.0 if on else 0.0
+	if not on:
+		head.position.y = _head_y
 
 
 func set_dissolve(v: float) -> void:
@@ -240,6 +287,7 @@ func set_dissolve(v: float) -> void:
 		m.set_shader_parameter("dissolve", v)
 	eyes.visible = v < 0.5
 	face.visible = v < 0.5
+	mouth.visible = v < 0.5
 
 
 func set_glow(v: float) -> void:
