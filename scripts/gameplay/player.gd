@@ -620,6 +620,8 @@ func _surface() -> String:
 		if p.x > s["x1"] - 0.1 and p.x < s["x2"] + 0.1 and p.z > minf(s["z_bot"], s["z_top"]) - 0.2 and p.z < maxf(s["z_bot"], s["z_top"]) + 0.2 and p.y > s["y_bot"] + 0.15 and p.y < s["y_top"] - 0.1:
 			return "wood"
 	if not HouseData.inside_house(p):
+		if HouseData.on_walkway(p):
+			return "wood"
 		if p.z > 10.9 and p.z < 15.0 and absf(p.x) < 6.6:
 			return "stone"
 		if absf(p.x - 10.0) < 1.3 and p.z < -10.9 and p.z > -12.2:

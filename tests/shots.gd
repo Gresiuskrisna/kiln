@@ -273,6 +273,14 @@ func _house_tour(prefix: String) -> void:
 	# --light=0: flashlight off (how she looks in the dark)
 	if _arg("light", "") == "0":
 		pl.flashlight_on = false
+	# --open=id,id or --open=all: doors standing open (locks ignored)
+	var op := _arg("open", "")
+	if op != "":
+		for did in w.doors.keys():
+			if op == "all" or did in op.split(","):
+				var dr: Door = w.doors[did]
+				dr.lock = ""
+				dr.set_open_instant(true)
 	# --at=x;y;z;yaw;pitch;name;wait  (several separated by "|")
 	var at := _arg("at", "")
 	if at != "":

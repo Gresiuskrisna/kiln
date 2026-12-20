@@ -162,7 +162,7 @@ func _build_ui() -> void:
 	if not OS.has_feature("web"):
 		_menu_button("KELUAR", func(): get_tree().quit())
 	first.grab_focus.call_deferred()
-	var ver := UITheme.label("v1.0  •  Gunakan headphone", 20, Color(0.5, 0.48, 0.45), "italic")
+	var ver := UITheme.label("v1.1  •  Gunakan headphone", 20, Color(0.5, 0.48, 0.45), "italic")
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.position = Vector2(80, -48)
 	ui.add_child(ver)

@@ -7,6 +7,15 @@ extends RefCounted
 const FLOOR_Y := {"B": -3.5, "L1": 0.0, "L2": 3.6, "AT": 7.2}
 const FLOOR_H := {"B": 3.15, "L1": 3.2, "L2": 3.2, "AT": 2.2}
 const HOUSE_RECT := [-15.0, -11.0, 15.0, 11.0]
+## The gandhok: the servants' wing west of the house, single storey.
+const ANNEX_RECT := [-34.0, -6.0, -22.0, 9.0]
+## Covered walkway (selasar) from the lower hall's west door to the gandhok.
+const WALKWAY := [-22.0, 0.5, -15.0, 2.5]
+## Buildings with outer walls and a roof: rect, eave height, floors with walls.
+const BUILDINGS := [
+	{"id": "house", "rect": [-15.0, -11.0, 15.0, 11.0], "eave": 7.2, "floors": ["L1", "L2"]},
+	{"id": "gandhok", "rect": [-34.0, -6.0, -22.0, 9.0], "eave": 3.8, "floors": ["L1"]},
+]
 const GROUND_Y := -0.3
 const PLAYER_START := [0.0, 31.5, 0.0]  # x, z, yaw (deg; 0 = facing -z, toward the house)
 
@@ -42,6 +51,13 @@ const ROOMS := [
 	{"id": "kiln", "name": "Ruang Tungku", "f": "B", "rect": [-10, -11, -1, 3], "wall": "brick_soot", "floor": "concrete", "ceil": "plaster_dark"},
 
 	{"id": "attic", "name": "Loteng", "f": "AT", "rect": [-5, -7, 4, -1], "wall": "wood_rough", "floor": "wood_rough", "ceil": "wood_rough"},
+
+	# Gandhok (servants' wing), across the walkway from the lower hall.
+	{"id": "lorong_g", "name": "Lorong Gandhok", "f": "L1", "rect": [-34, 0, -22, 3], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "darmi", "name": "Kamar Mbok Darmi", "f": "L1", "rect": [-34, 3, -28, 9], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster", "safe": true},
+	{"id": "pawon_g", "name": "Pawon", "f": "L1", "rect": [-28, 3, -22, 9], "wall": "brick_soot", "floor": "concrete", "ceil": "plaster_dark"},
+	{"id": "mirah", "name": "Kamar Mirah", "f": "L1", "rect": [-34, -6, -28, 0], "wall": "plaster", "floor": "wood_rough", "ceil": "plaster"},
+	{"id": "lumbung", "name": "Lumbung", "f": "L1", "rect": [-28, -6, -22, 0], "wall": "wood_rough", "floor": "wood_rough", "ceil": "wood_rough"},
 ]
 
 # Doors: floor, centre along the wall (x or z), the wall line, axis "x" = wall runs along x.
@@ -61,6 +77,12 @@ const DOORS := [
 	{"id": "gudang", "f": "L1", "x": 2.5, "z": 0.0, "axis": "x", "w": 1.2, "kind": "door", "lock": "kamboja"},
 	{"id": "kitchen", "f": "L1", "x": 10.0, "z": 0.0, "axis": "x", "w": 1.2, "kind": "door"},
 	{"id": "back", "f": "L1", "x": 10.0, "z": -11.0, "axis": "x", "w": 1.2, "kind": "door", "lock": "back", "ext": true},
+	{"id": "gandhok", "f": "L1", "x": -15.0, "z": 1.5, "axis": "z", "w": 1.2, "kind": "door", "lock": "melati", "ext": true},
+	{"id": "gandhok_in", "f": "L1", "x": -22.0, "z": 1.5, "axis": "z", "w": 1.2, "kind": "door", "ext": true},
+	{"id": "darmi", "f": "L1", "x": -31.0, "z": 3.0, "axis": "x", "w": 1.0, "kind": "door"},
+	{"id": "pawon_g", "f": "L1", "x": -25.0, "z": 3.0, "axis": "x", "w": 1.2, "kind": "door"},
+	{"id": "mirah", "f": "L1", "x": -31.0, "z": 0.0, "axis": "x", "w": 1.0, "kind": "door"},
+	{"id": "lumbung", "f": "L1", "x": -25.0, "z": 0.0, "axis": "x", "w": 1.2, "kind": "door"},
 
 	{"id": "arch_galeri", "f": "L2", "x": 3.2, "z": 3.0, "axis": "x", "w": 3.0, "kind": "arch"},
 	{"id": "putri_hall", "f": "L2", "x": -10.0, "z": 3.0, "axis": "x", "w": 1.2, "kind": "door", "lock": "melati"},
@@ -105,6 +127,12 @@ const WINDOWS := [
 	{"f": "L2", "x": -15.0, "z": -8.0, "axis": "z"},
 	{"f": "L2", "x": 15.0, "z": 7.0, "axis": "z"}, {"f": "L2", "x": 15.0, "z": -3.0, "axis": "z"},
 	{"f": "L2", "x": 15.0, "z": -8.0, "axis": "z"},
+	# gandhok
+	{"f": "L1", "x": -31.0, "z": 9.0, "axis": "x"}, {"f": "L1", "x": -25.0, "z": 9.0, "axis": "x"},
+	{"f": "L1", "x": -31.0, "z": -6.0, "axis": "x"},
+	{"f": "L1", "x": -34.0, "z": 6.0, "axis": "z"}, {"f": "L1", "x": -34.0, "z": 1.5, "axis": "z"},
+	{"f": "L1", "x": -34.0, "z": -3.0, "axis": "z"},
+	{"f": "L1", "x": -22.0, "z": 6.0, "axis": "z"}, {"f": "L1", "x": -22.0, "z": -3.0, "axis": "z"},
 ]
 
 # Straight stairs: x range, z of bottom and top, floor y at bottom and top.
@@ -132,7 +160,7 @@ const RAILS := [
 	{"f": "L1", "a": [0.1, -9.0], "b": [1.95, -9.0]},
 ]
 
-const SAFE_ROOMS := ["music", "guest"]
+const SAFE_ROOMS := ["music", "guest", "darmi"]
 
 # Furniture & set dressing per room. "p" = [x, z] absolute, "r" = degrees.
 const PROPS := {
@@ -175,7 +203,7 @@ const PROPS := {
 		{"t": "rug", "p": [0.0, 1.5], "s": [26.0, 1.1], "mat": "fabric_red"},
 		{"t": "hang_lamp", "p": [-8.0, 1.5], "light": "hall1_lamp_a", "broken": true},
 		{"t": "hang_lamp", "p": [7.0, 1.5], "light": "hall1_lamp_b", "broken": true},
-		{"t": "side_table", "p": [-14.5, 1.5]},
+		{"t": "side_table", "p": [-13.6, 2.6]},
 		{"t": "side_table", "p": [14.5, 1.5]},
 		{"t": "bench", "p": [5.5, 2.6], "r": 180},
 	],
@@ -355,13 +383,61 @@ const PROPS := {
 		{"t": "crate", "p": [-2.0, -6.4], "s": 0.7},
 		{"t": "moonbeam", "p": [0.5, -5.5], "light": "attic_moon"},
 	],
+	"lorong_g": [
+		{"t": "hang_lamp", "p": [-28.0, 1.5], "light": "gandhok_lamp", "broken": true},
+		{"t": "bench", "p": [-28.0, 0.32], "r": 0},
+		{"t": "gentong", "p": [-33.4, 2.45]},
+		{"t": "bucket", "p": [-32.7, 2.65]},
+		# the lantern under the walkway roof, swinging in the wind
+		{"t": "lantern", "p": [-18.5, 1.5], "y": -0.14, "light": "selasar_lantern"},
+	],
+	"darmi": [
+		{"t": "tikar", "p": [-31.0, 6.0], "s": [1.6, 1.2]},
+		{"t": "amben", "p": [-33.35, 6.6]},
+		{"t": "side_table", "p": [-29.0, 3.6]},
+		{"t": "radio", "p": [-29.0, 3.6], "y": 0.62, "r": 0, "save": true},
+		{"t": "table", "p": [-29.7, 8.45], "s": [1.0, 0.6]},
+		{"t": "chair", "p": [-29.7, 7.75], "r": 180},
+		{"t": "candle", "p": [-29.25, 8.55], "y": 0.77, "light": "darmi_candle"},
+		{"t": "shelf", "p": [-28.35, 5.6], "r": -90, "w": 1.4},
+		{"t": "sesajen", "p": [-33.45, 3.5], "inspect": "sesajen"},
+	],
+	"pawon_g": [
+		{"t": "pawon", "p": [-26.5, 8.4], "r": 180, "inspect": "pawon_g", "light": "pawon_embers", "embers": true},
+		{"t": "gentong", "p": [-22.7, 8.35]}, {"t": "gentong", "p": [-23.6, 8.45]},
+		{"t": "shelf", "p": [-22.35, 4.4], "r": -90, "w": 1.5},
+		{"t": "table", "p": [-25.0, 5.9], "s": [1.4, 0.8]},
+		{"t": "bench", "p": [-25.0, 6.65], "r": 180},
+		{"t": "wardrobe", "p": [-27.55, 4.4], "r": 90, "hide": "lemari_pawon", "w": 1.0},
+		{"t": "sack", "p": [-27.55, 7.5]},
+	],
+	"mirah": [
+		{"t": "tikar", "p": [-30.8, -2.4], "s": [1.8, 1.2]},
+		{"t": "iron_bed", "p": [-32.9, -4.9], "r": 0, "hide": "kolong_mirah"},
+		{"t": "table", "p": [-29.6, -5.45], "s": [1.1, 0.6]},
+		{"t": "chair", "p": [-29.6, -4.75], "r": 180},
+		{"t": "cradle", "p": [-33.4, -1.2], "r": 90, "id": "cradle_mirah", "inspect": "ayunan_mirah"},
+		{"t": "clothes_rail", "p": [-28.12, -2.6], "r": -90, "inspect": "kebaya_mirah"},
+		{"t": "sesajen", "p": [-33.5, -2.75], "inspect": "sesajen_mirah", "light": "mirah_candle"},
+	],
+	"lumbung": [
+		{"t": "sack", "p": [-27.5, -5.4]}, {"t": "sack", "p": [-27.45, -4.75], "inspect": "gabah"},
+		{"t": "sack", "p": [-27.55, -4.05]}, {"t": "sack", "p": [-26.85, -5.45]},
+		{"t": "sack", "p": [-27.45, -5.1], "y": 0.42},
+		{"t": "crate", "p": [-23.4, -5.35], "s": 0.8},
+		{"t": "crate", "p": [-22.65, -5.4], "s": 0.65},
+		{"t": "barrel", "p": [-27.35, -0.75]},
+		{"t": "wardrobe", "p": [-22.45, -1.3], "r": -90, "hide": "lemari_lumbung", "w": 1.0},
+		{"t": "barred_door", "p": [-25.0, -5.89], "inspect": "barred_door"},
+		{"t": "moonbeam", "p": [-23.2, -3.0], "light": "lumbung_moon"},
+	],
 }
 
 # Pickups: id, item, room, position [x, y-above-floor, z].
 const PICKUPS := [
 	{"id": "p_camera", "item": "camera", "room": "foyer", "p": [0.6, 1.34, 6.0]},
 	{"id": "p_melati", "item": "key_melati", "room": "dining", "p": [11.3, 0.8, 7.0]},
-	{"id": "p_kamboja", "item": "key_kamboja", "room": "library", "p": [-8.6, 0.8, -2.65]},
+	{"id": "p_kamboja", "item": "key_kamboja", "room": "mirah", "p": [-29.85, 0.79, -5.45]},
 	{"id": "p_crank", "item": "crank", "room": "putri", "p": [-10.0, 0.56, 8.15]},
 	{"id": "p_kenanga", "item": "key_kenanga", "room": "cellar", "p": [6.1, 0.93, -10.35]},
 	{"id": "p_bedong", "item": "bedong", "room": "nursery", "p": [7.5, 0.55, 9.85]},
@@ -371,7 +447,7 @@ const PICKUPS := [
 	{"id": "bat_3", "item": "battery", "room": "kitchen", "p": [14.5, 0.93, -6.2]},
 	{"id": "bat_4", "item": "battery", "room": "gudang", "p": [4.55, 1.13, -6.0]},
 	{"id": "bat_5", "item": "battery", "room": "library", "p": [-7.0, 0.0, -0.8]},
-	{"id": "bat_6", "item": "battery", "room": "putri", "p": [-14.4, 0.8, 4.3]},
+	{"id": "bat_6", "item": "battery", "room": "putri", "p": [-8.55, 0.62, 10.5]},
 	{"id": "bat_7", "item": "battery", "room": "darsono", "p": [-11.0, 0.8, -10.5]},
 	{"id": "bat_8", "item": "battery", "room": "pusaka", "p": [7.0, 0.62, -10.45]},
 	{"id": "bat_9", "item": "battery", "room": "pusaka", "p": [5.1, 0.62, -1.2]},
@@ -379,6 +455,7 @@ const PICKUPS := [
 	{"id": "bat_11", "item": "battery", "room": "cell", "p": [11.4, 0.02, 1.2]},
 	{"id": "bat_12", "item": "battery", "room": "cellar", "p": [3.2, 0.9, -6.0]},
 	{"id": "bat_13", "item": "battery", "room": "sewing", "p": [-4.6, 0.79, -2.7]},
+	{"id": "bat_14", "item": "battery", "room": "lumbung", "p": [-23.4, 0.82, -5.35]},
 ]
 
 # Readable notes: id, note key, room, position.
@@ -392,6 +469,8 @@ const NOTE_SPAWNS := [
 	{"id": "n_dukun", "note": "dukun_note", "room": "darsono", "p": [-11.8, 0.8, -10.55]},
 	{"id": "n_news", "note": "newspaper", "room": "attic", "p": [-2.0, 0.71, -6.4]},
 	{"id": "n_laras", "note": "laras_last", "room": "pusaka", "p": [13.9, 0.02, -1.6]},
+	{"id": "n_mirah", "note": "mirah_letter", "room": "mirah", "p": [-29.3, 0.78, -5.4]},
+	{"id": "n_darmi2", "note": "darmi_note_2", "room": "darmi", "p": [-29.95, 0.78, 8.4]},
 ]
 
 # Scripted trigger volumes: floor, rect [x1, z1, x2, z2].
@@ -406,6 +485,8 @@ const TRIGGERS := [
 	{"id": "attic", "f": "AT", "rect": [-5.0, -7.0, 4.0, -1.0]},
 	{"id": "back_yard", "f": "L1", "rect": [7.0, -16.0, 13.0, -11.6]},
 	{"id": "well", "f": "L1", "rect": [5.5, -25.5, 12.5, -18.5]},
+	{"id": "selasar", "f": "L1", "rect": [-21.0, 0.6, -16.2, 2.4]},
+	{"id": "mirah_room", "f": "L1", "rect": [-33.6, -5.6, -28.4, -0.8]},
 ]
 
 # Blood writing that appears as the story darkens: floor, centre (x, height
@@ -421,7 +502,7 @@ const WRITINGS := {
 # Where the ghost likes to wander (room ids). Safe rooms & attic excluded.
 const GHOST_ROOMS := ["foyer", "living", "dining", "hall1", "library", "servant", "gudang", "kitchen", "bath1",
 	"galeri", "putri", "nursery", "hall2", "darsono", "sewing", "storage2", "pusaka", "bath2",
-	"cellar", "generator", "bhall", "bstore", "cell", "kiln"]
+	"cellar", "generator", "bhall", "bstore", "cell", "kiln", "lorong_g", "pawon_g", "mirah", "lumbung"]
 
 
 static func room(id: String) -> Dictionary:
@@ -453,7 +534,19 @@ static func room_at(p: Vector3) -> Dictionary:
 
 
 static func inside_house(p: Vector3) -> bool:
-	return p.x > -15.0 and p.x < 15.0 and p.z > -11.0 and p.z < 11.0 and p.y > -4.0
+	if p.x > -15.0 and p.x < 15.0 and p.z > -11.0 and p.z < 11.0 and p.y > -4.0:
+		return true
+	return in_annex(p)
+
+
+## Inside the gandhok (the servants' wing).
+static func in_annex(p: Vector3) -> bool:
+	return p.x > ANNEX_RECT[0] and p.x < ANNEX_RECT[2] and p.z > ANNEX_RECT[1] and p.z < ANNEX_RECT[3] and p.y > -1.0 and p.y < 4.5
+
+
+## On the covered walkway between the house and the gandhok.
+static func on_walkway(p: Vector3) -> bool:
+	return p.x > WALKWAY[0] and p.x < WALKWAY[2] and p.z > WALKWAY[1] and p.z < WALKWAY[3] and p.y > -0.6 and p.y < 3.0
 
 
 static func room_center(r: Dictionary) -> Vector3:

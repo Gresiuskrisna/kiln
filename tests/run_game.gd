@@ -242,7 +242,9 @@ func use_door(id: String) -> void:
 	var d: Door = w.doors[id]
 	var q := NavigationServer3D.map_get_closest_point(w.nav_map(), d.global_position + d.global_transform.basis.z * 1.0)
 	await tp(q)
-	d.interact(w.player)
+	# The ghost opens doors on her rounds: only use one that is shut.
+	if d.lock != "" or not d.is_open:
+		d.interact(w.player)
 	await wait(1.0)
 	check(d.lock == "" and d.is_open, "door %s unlocked and open" % id)
 
@@ -312,7 +314,29 @@ func _story() -> void:
 	await tp(Vector3(-10.5, 0, -3.0))
 	await wait(4.0)
 	check(Game.flag("trig_library"), "library trigger")
+	# the gandhok, across the covered walkway from the lower hall (ghost away,
+	# so a catch does not freeze the walk)
+	g.deactivate()
+	pl.wounded_until = -1000.0
+	await _wait_free(pl)
+	await use_door("gandhok")
+	await walk(Vector3(-15.7, 0, 1.5), PI * 0.5, 2.5)
+	check(HouseData.on_walkway(pl.global_position), "walked out onto the walkway (%s)" % pl.global_position)
+	check(w.outside, "the walkway is outdoors")
+	await wait(1.0)
+	check(Game.flag("trig_selasar"), "walkway trigger")
+	await use_door("gandhok_in")
+	await tp(Vector3(-27.0, 0, 1.5))
+	await wait(0.6)
+	check(not w.outside, "the gandhok counts as indoors")
+	check((w.floors["exterior"] as Node3D).visible, "yard and walkway shown from the gandhok")
+	await use_door("mirah")
+	await tp(Vector3(-31.0, 0, -2.6))
+	await wait(1.0)
+	check(Game.flag("trig_mirah_room"), "Mirah's room trigger")
 	await pick("p_kamboja")
+	check(Game.objective().find("gudang") >= 0, "objective moves on to the gudang")
+	g.activate(false)
 	await use_door("gudang")
 	await use_door("putri_hall")
 	await pick("p_crank")

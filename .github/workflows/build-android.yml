@@ -86,12 +86,16 @@ jobs:
           name: tungku-apk
           path: build/tungku.apk
 
+      - name: Baca nomor versi
+        id: ver
+        run: echo "name=$(sed -n 's/^version\/name="\(.*\)"$/\1/p' export_presets.cfg | head -n 1)" >> "$GITHUB_OUTPUT"
+
       - name: Buat Release (agar APK mudah diunduh dari HP)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Tungku v1.0 (build ${{ github.run_number }})
+          name: Tungku v${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
           prerelease: false
           make_latest: true
           files: build/tungku.apk

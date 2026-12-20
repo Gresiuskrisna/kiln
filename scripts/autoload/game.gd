@@ -63,7 +63,9 @@ Gadis abdi itu, Sumirah, perutnya sudah membesar, dan seisi dapur sudah berbisik
 
 Keluarga Wiryodiningrat tidak akan menimang cucu dari seorang babu.
 
-Aku sudah bicara dengan Pak Karto. Mulai malam ini gadis itu dikunci di gudang bawah sampai urusannya selesai. Kunci gudang kusimpan sendiri, di laci meja ini."""},
+Aku sudah bicara dengan Pak Karto. Mulai malam ini gadis itu dikunci di gudang bawah sampai urusannya selesai.
+
+Kunci gudang kutitipkan pada Mbok Darmi di gandhok. Hanya dia yang boleh mengantar makan gadis itu, sekali sehari. Darmi tahu apa akibatnya kalau mulutnya bicara."""},
 	"darmi_note": {"title": "Pesan Mbok Darmi", "font": "serif", "text": """Buat siapa saja yang masih bekerja di rumah ini:
 
 — Jangan turun ke gudang bawah setelah magrib.
@@ -124,6 +126,31 @@ Keluarga R.M. Wiryodiningrat, pemilik Pabrik Genteng Wiryo, dikabarkan pindah ke
 Seorang abdi bernama Sumirah (19 tahun) dilaporkan hilang sejak awal bulan. Pihak keluarga menolak memberi keterangan.
 
 Warga sekitar mengaku mendengar suara perempuan bersenandung dan tertawa dari rumah itu, terutama pada malam Jumat."""},
+	"mirah_letter": {"title": "Surat Mirah untuk Simbok", "font": "serif", "text": """Simbok yang Mirah sayangi,
+
+Maaf Mirah belum bisa pulang waktu panen. Ndoro Putri tidak memberi izin.
+
+Mbok, Mirah sedang mengandung. Jangan marah dulu. Bapaknya orang baik. Den Darsono sudah janji, setelah anak ini lahir kami pergi ke Batavia, bertiga.
+
+Tapi orang dapur sudah berbisik-bisik. Ndoro Putri tidak mau lagi melihat muka Mirah. Tadi malam ada yang mengunci pintu kamar ini dari luar.
+
+Kalau surat ini sampai, tolong suruh Kang Parman menjemput Mirah.
+
+Mirah takut, Mbok.
+
+(Suratnya tidak pernah dikirim. Perangkonya masih utuh, belum dicap.)"""},
+	"darmi_note_2": {"title": "Pengakuan Mbok Darmi", "font": "serif", "text": """Gusti, ampuni hamba.
+
+Hamba yang mengantar nasi ke gudang bawah setiap malam. Hamba dengar dia menangis, memanggil-manggil Den Darsono. Hamba tidak berani membuka pintunya.
+
+Malam itu hamba dengar bayinya lahir. Lalu sunyi.
+
+Kunci gudang itu tidak sanggup lagi hamba pegang. Hamba taruh di kamar Mirah, di meja tempat dia biasa menulis surat untuk simboknya.
+
+Setiap malam Jumat hamba taruh melati di sana. Kalau gandhok wangi melati, dia sedang pulang ke kamarnya.
+
+Radio tua itu hamba nyalakan terus. Dia tidak pernah masuk kalau radionya bersuara.
+— Darmi"""},
 	"laras_last": {"title": "Pesan Terakhir Laras", "font": "type", "text": """(ditulis di balik struk minimarket)
 
 Kak Raka,
@@ -164,6 +191,12 @@ const INSPECT := {
 	"generator": "Mesin diesel tua. Tangki solarnya sudah lama kering.",
 	"bed_sheet": "Perabot ditutupi kain putih. Di bawahnya, bentuknya seperti seseorang yang duduk.",
 	"keris": "Keris-keris pusaka di dalam lemari kaca. Satu tempatnya kosong.",
+	"pawon_g": "Tungku pawon masih menyala. Di atasnya ada kendil berisi bubur bayi, masih hangat.",
+	"barred_door": "Pintu belakang gandhok. Dipalang papan dan dipaku dari luar. Di kayunya ada bekas cakaran kuku.",
+	"ayunan_mirah": "Ayunan bayi dari kayu, dibuat dengan tangan. Kasurnya masih baru, belum pernah dipakai.",
+	"sesajen_mirah": "Sesajen di samping ranjang Mirah. Melatinya segar dan lilinnya baru dinyalakan.",
+	"kebaya_mirah": "Kebaya putih jahitan tangan, dilonggarkan di bagian perut. Di sakunya ada kuntum melati kering.",
+	"gabah": "Karung-karung gabah yang sudah membusuk. Sesuatu di dalamnya bergerak... lalu diam.",
 }
 
 const TIPS := [
@@ -288,6 +321,10 @@ func objective() -> String:
 	if not has_item("key_melati"):
 		return "Pintu depan terkunci dari luar. Cari kunci di ruang makan, sebelah kanan aula depan."
 	if not has_item("key_kamboja"):
+		if has_note("darmi_note_2"):
+			return "Kunci gudang ada di kamar Mirah, di gandhok."
+		if has_note("nyonya_diary_1"):
+			return "Kunci gudang dititipkan pada Mbok Darmi. Cari di gandhok, lewat pintu di ujung barat lorong bawah."
 		return "Kunci Melati membuka pintu berukir melati. Coba perpustakaan di lorong bawah."
 	if not has_item("key_kenanga"):
 		return "Kunci Kamboja membuka gudang di lantai bawah. Ada tangga ke ruang bawah tanah."

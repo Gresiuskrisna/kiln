@@ -30,6 +30,8 @@ var _clock: AudioStreamPlayer3D
 var _fire_snd: AudioStreamPlayer3D
 var _finale_running := false
 var _outside := true
+## The player is in the gandhok: one storey, the rain is right overhead.
+var _annex := false
 var _floor := ""
 var _ending_started := false
 ## Before she wakes for good: brief glimpses of her, then she wakes anyway.
@@ -177,10 +179,12 @@ func _update_music(delta: float) -> void:
 func _update_floor_ambience() -> void:
 	var out: bool = world.outside
 	var f: String = world.player_floor
-	if out == _outside and f == _floor:
+	var annex := HouseData.in_annex(player.global_position)
+	if out == _outside and f == _floor and annex == _annex:
 		return
 	_outside = out
 	_floor = f
+	_annex = annex
 	if out:
 		Audio.layer("rain", "rain_outside", -4.0, 1.5)
 		Audio.layer("house", "amb_house", -60.0, 1.5)
@@ -190,7 +194,7 @@ func _update_floor_ambience() -> void:
 		Audio.layer("rain", "rain_outside", -60.0 if f == "B" else -24.0, 1.5)
 		Audio.layer("house", "amb_house", -60.0 if f == "B" else -7.0, 2.0)
 		Audio.layer("base", "amb_basement", -5.0 if f == "B" else -60.0, 2.0)
-		var roof := -9.0 if (f == "L2" or f == "AT") else (-16.0 if f == "L1" else -60.0)
+		var roof := -9.0 if (f == "L2" or f == "AT" or annex) else (-16.0 if f == "L1" else -60.0)
 		Audio.layer("roof", "rain_inside", roof, 2.0)
 
 
@@ -241,6 +245,9 @@ func _update_props(delta: float) -> void:
 			var amp := 0.02
 			if key.begins_with("swing_bulb"):
 				amp = 0.12
+			elif key.begins_with("lantern"):
+				# out in the wind under the walkway roof
+				amp = 0.09 + 0.05 * sin(_t * 0.31)
 			elif key == "chandelier":
 				amp = 0.015 + 0.05 * float(_rock.get("chandelier", 0.0))
 			pv.rotation.x = sin(_t * 0.9 + n.get_instance_id() % 5) * amp
@@ -789,6 +796,37 @@ func on_trigger(id: String) -> void:
 		"well":
 			if Game.flag("finale_done"):
 				_ending()
+		"selasar":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			await get_tree().create_timer(0.9).timeout
+			# Lightning: for a moment someone stands under the kamboja tree.
+			var free_ghost: bool = not ghost.is_hunting_player() and ghost.state != Ghost.S.SCRIPTED and not Game.flag("finale_done")
+			if free_ghost:
+				ghost.appear_at(Vector3(-20.9, HouseData.GROUND_Y, 5.4), player.global_position, 1.1, 0.0)
+			strike(1.0)
+			Audio.play("wind_gust", -6.0, "Ambience")
+			await get_tree().create_timer(2.2).timeout
+			if free_ghost:
+				Game.subtitle.emit("Raka: ...Tadi ada orang di bawah pohon kamboja?", 3.5)
+			else:
+				Game.subtitle.emit("Raka: Gandhok... tempat para abdi dulu tinggal.", 3.5)
+		"mirah_room":
+			if Game.flag(key):
+				return
+			Game.set_flag(key)
+			await get_tree().create_timer(1.2).timeout
+			if Game.flag("finale_done"):
+				return
+			_rock["cradle_mirah"] = 1.0
+			var cr: Node3D = world.dyn.get("cradle_mirah")
+			if cr:
+				Audio.play_3d("ghost_hum", cr.global_position + Vector3(0, 0.6, 0), -7.0, null, 2.0, 14.0, "Voice")
+			var cl: FlickerLight = world.light_by_name.get("mirah_candle")
+			if cl:
+				cl.flicker_burst(2.5)
+			Game.subtitle.emit("(Ayunan bayi itu bergoyang. Seseorang bersenandung di sampingnya...)", 4.0)
 
 
 func _drop_books() -> void:

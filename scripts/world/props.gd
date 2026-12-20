@@ -5,7 +5,7 @@ extends RefCounted
 ## (that move, sway or fall) become their own nodes.
 
 const DYNAMIC := ["chandelier", "hang_lamp", "swing_bulb", "rocking_chair", "cradle", "falling_books",
-	"music_box", "mannequin", "moonbeam", "hatch", "kiln_fire"]
+	"music_box", "mannequin", "moonbeam", "hatch", "kiln_fire", "lantern"]
 
 ## Interaction volume per prop type: [center, size] in local space.
 const AREA := {
@@ -31,6 +31,10 @@ const AREA := {
 	"inspect": [Vector3(0, 0, 0), Vector3(1.2, 2.2, 0.4)],
 	"crib": [Vector3(0, 0.6, 0), Vector3(1.4, 1.2, 0.9)],
 	"kiln": [Vector3(0, 0.9, 2.15), Vector3(1.8, 1.8, 0.8)],
+	"barred_door": [Vector3(0, 1.1, 0.15), Vector3(1.3, 2.2, 0.3)],
+	"clothes_rail": [Vector3(0, 1.4, 0.15), Vector3(1.2, 1.0, 0.3)],
+	"cradle": [Vector3(0, 0.45, 0), Vector3(1.0, 0.9, 0.7)],
+	"sack": [Vector3(0, 0.3, 0), Vector3(0.7, 0.6, 0.6)],
 }
 
 ## Where the camera sits when hiding (local), and what kind of hiding it is.
@@ -208,6 +212,65 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			k.lathe("plain", [Vector2(0.0, 0.0), Vector2(0.05, 0.1), Vector2(0.0, 0.1)], 6, xf * Transform3D(Basis(), Vector3(-0.13, 0.06, 0.12)))
 			k.color = Color.WHITE
 			_candle(k, Vector3(-0.12, 0.06, -0.1), 0.12, xf, ctx, false)
+		"amben":
+			# Low teak sleeping platform with a woven mat, a pillow and a folded jarik.
+			k.color = DARK_WOOD
+			k.box("wood_dark", Vector3(0, 0.39, 0), Vector3(1.0, 0.06, 2.0), xf)
+			_legs(k, "wood_dark", 0.96, 1.96, 0.36, 0.05, 0.06, xf)
+			k.color = Color(0.72, 0.6, 0.4)
+			k.box("wood_rough", Vector3(0, 0.425, 0), Vector3(0.94, 0.012, 1.92), xf, false, 63 & ~8)
+			k.color = Color(0.7, 0.66, 0.58)
+			k.box("fabric", Vector3(0, 0.48, -0.74), Vector3(0.55, 0.1, 0.3), xf)
+			k.color = Color(0.34, 0.27, 0.22)
+			k.box("fabric", Vector3(0.05, 0.45, 0.45), Vector3(0.8, 0.04, 0.7), xf * Transform3D(Basis(Vector3.UP, 0.08), Vector3.ZERO))
+			k.color = Color.WHITE
+			k.add_box_shape(Vector3(0, 0.22, 0), Vector3(1.0, 0.44, 2.0), xf)
+		"clothes_rail":
+			# Peg rail on the wall: a pale kebaya and a folded batik kain.
+			k.color = DARK_WOOD
+			k.box("wood_dark", Vector3(0, 1.78, 0.02), Vector3(1.2, 0.08, 0.04), xf)
+			for px in [-0.45, 0.0, 0.45]:
+				k.rod("wood_dark", Vector3(px, 1.78, 0.04), Vector3(px, 1.81, 0.14), 0.014, 5, xf)
+			k.color = Color(0.84, 0.82, 0.76)
+			var kx := xf * Transform3D(Basis(Vector3.BACK, 0.05), Vector3(-0.45, 1.79, 0.11))
+			k.box("fabric", Vector3(0, -0.37, 0), Vector3(0.4, 0.62, 0.045), kx)
+			k.box("fabric", Vector3(0, -0.02, 0), Vector3(0.12, 0.05, 0.05), kx)
+			for sd in [-1.0, 1.0]:
+				k.box("fabric", Vector3(0, 0, 0), Vector3(0.1, 0.5, 0.04), kx * Transform3D(Basis(Vector3.BACK, sd * 0.22), Vector3(sd * 0.24, -0.3, 0.005)))
+			k.color = Color(0.4, 0.27, 0.15)
+			k.box("fabric", Vector3(0.45, 1.36, 0.12), Vector3(0.34, 0.84, 0.024), xf)
+			k.color = Color(0.22, 0.13, 0.07)
+			for i in 6:
+				k.box("plain", Vector3(0.45, 1.06 + i * 0.12, 0.133), Vector3(0.3, 0.025, 0.003), xf, false, 16)
+			k.color = Color.WHITE
+		"barred_door":
+			# A door in its frame, planked and nailed shut from the other side
+			# (the planks show through the gaps), scored by nails.
+			k.color = Color(0.4, 0.33, 0.27)
+			k.box("wood_dark", Vector3(0, 1.1, 0.03), Vector3(1.0, 2.2, 0.05), xf, false, 63 & ~32)
+			for i in 4:
+				k.box("wood_dark", Vector3(-0.375 + i * 0.25, 1.1, 0.058), Vector3(0.012, 2.1, 0.006), xf, false, 16)
+			k.color = DARK_WOOD
+			k.box("wood_trim", Vector3(-0.56, 1.16, 0.035), Vector3(0.12, 2.32, 0.05), xf, false, 63 & ~32)
+			k.box("wood_trim", Vector3(0.56, 1.16, 0.035), Vector3(0.12, 2.32, 0.05), xf, false, 63 & ~32)
+			k.box("wood_trim", Vector3(0, 2.3, 0.035), Vector3(1.24, 0.14, 0.055), xf, false, 63 & ~32)
+			k.color = Color(0.58, 0.5, 0.4)
+			for pl in [[0.45, 0.1], [1.05, -0.13], [1.7, 0.07]]:
+				var pxf := xf * Transform3D(Basis(Vector3.BACK, pl[1]), Vector3(0, pl[0], 0.085))
+				k.box("wood_rough", Vector3.ZERO, Vector3(1.32, 0.15, 0.03), pxf)
+				k.color = Color(0.12, 0.11, 0.1)
+				for nx in [-0.56, 0.56]:
+					k.box("iron", Vector3(nx, 0.0, 0.017), Vector3(0.022, 0.022, 0.01), pxf, false, 16)
+				k.color = Color(0.58, 0.5, 0.4)
+			# scratches in the wood, at the height of a kneeling woman
+			k.color = Color(0.78, 0.7, 0.58)
+			for i in 5:
+				var sx := -0.3 + i * 0.07 + rng.randf_range(-0.02, 0.02)
+				var sy := rng.randf_range(0.6, 0.85)
+				k.box("plain", Vector3(sx, sy, 0.0565), Vector3(0.006, rng.randf_range(0.18, 0.34), 0.002), xf * Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12)), Vector3.ZERO), false, 16)
+			k.color = Color(0.2, 0.18, 0.16)
+			k.lathe("iron", [Vector2(0.0, 0.0), Vector2(0.025, 0.0), Vector2(0.03, 0.02), Vector2(0.0, 0.04)], 8, xf * Transform3D(MeshKit.basis_to(Vector3.BACK), Vector3(0.38, 1.0, 0.055)))
+			k.color = Color.WHITE
 		"plant":
 			k.color = Color(0.5, 0.28, 0.17)
 			k.lathe("plain", [Vector2(0.13, 0), Vector2(0.2, 0.32), Vector2(0.22, 0.36), Vector2(0.2, 0.36)], 10, xf, true)
@@ -631,6 +694,14 @@ static func _build(k: MeshKit, t: String, xf: Transform3D, d: Dictionary, ctx: D
 			for hx in [-0.35, 0.35]:
 				k.disc("plain", Vector3(hx, 0.762, 0), 0.17, Vector3.UP, 10, xf)
 				k.box("plain", Vector3(hx, 0.25, 0.452), Vector3(0.26, 0.22, 0.01), xf, false, 16)
+			if d.get("embers", false):
+				# a fire still smoulders in the stove mouths
+				k.color = Color(1.0, 0.42, 0.14)
+				for hx in [-0.35, 0.35]:
+					k.box("glow_warm", Vector3(hx, 0.19, 0.456), Vector3(0.2, 0.08, 0.004), xf, false, 16)
+				k.color = Color(0.85, 0.22, 0.05)
+				for hx in [-0.35, 0.35]:
+					k.box("glow_warm", Vector3(hx, 0.24, 0.457), Vector3(0.14, 0.03, 0.004), xf, false, 16)
 			k.color = Color(0.08, 0.08, 0.08)
 			k.lathe("metal_rust", [Vector2(0.0, 0.0), Vector2(0.14, 0.04), Vector2(0.22, 0.12), Vector2(0.24, 0.14)], 10, xf * Transform3D(Basis(), Vector3(-0.35, 0.77, 0)))
 			k.color = Color(0.55, 0.32, 0.2)
@@ -1115,6 +1186,32 @@ static func make_node(t: String, d: Dictionary, ctx: Dictionary) -> Node3D:
 			pivot3.add_child(mi3)
 			n.set_meta("light_parent", "Pivot")
 			n.set_meta("light_pos", Vector3(0, -1.05, 0))
+		"lantern":
+			# Hurricane lantern on a wire under the walkway roof; it swings.
+			var pivot4 := Node3D.new()
+			pivot4.name = "Pivot"
+			pivot4.position = Vector3(0, ch, 0)
+			n.add_child(pivot4)
+			k.color = Color(0.22, 0.2, 0.18)
+			k.rod("iron", Vector3.ZERO, Vector3(0, -0.22, 0), 0.006, 4)
+			for i in 6:
+				var b0 := PI * i / 6.0
+				var b1 := PI * (i + 1) / 6.0
+				k.rod("iron", Vector3(cos(b0) * 0.085, -0.3 + sin(b0) * 0.08, 0), Vector3(cos(b1) * 0.085, -0.3 + sin(b1) * 0.08, 0), 0.005, 3)
+			k.lathe("iron", [Vector2(0.06, -0.385), Vector2(0.088, -0.38), Vector2(0.078, -0.36), Vector2(0.03, -0.312), Vector2(0.0, -0.3)], 10)
+			k.lathe("iron", [Vector2(0.0, -0.7), Vector2(0.07, -0.69), Vector2(0.096, -0.66), Vector2(0.09, -0.61), Vector2(0.058, -0.59)], 10)
+			for i in 4:
+				var b2 := TAU * i / 4.0 + 0.4
+				k.rod("iron", Vector3(cos(b2) * 0.088, -0.385, sin(b2) * 0.088), Vector3(cos(b2) * 0.093, -0.6, sin(b2) * 0.093), 0.004, 3)
+			k.color = Color(0.95, 0.78, 0.55)
+			k.lathe("glow_warm", [Vector2(0.056, -0.59), Vector2(0.071, -0.56), Vector2(0.081, -0.5), Vector2(0.076, -0.43), Vector2(0.052, -0.386)], 10)
+			k.color = Color.WHITE
+			var mi10 := MeshInstance3D.new()
+			mi10.mesh = k.to_mesh()
+			mi10.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pivot4.add_child(mi10)
+			n.set_meta("light_parent", "Pivot")
+			n.set_meta("light_pos", Vector3(0, -0.47, 0))
 		"rocking_chair":
 			var body := Node3D.new()
 			body.name = "Rock"

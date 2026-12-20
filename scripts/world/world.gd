@@ -6,7 +6,7 @@ extends Node3D
 signal ready_to_play
 
 const HIDE_EXIT := {"wardrobe": 0.9, "iron_bed": 1.6, "bed": 1.6, "canopy_bed": 1.7}
-const SAFE_BLOCKERS := ["music", "library_music", "music_servant", "guest"]
+const SAFE_BLOCKERS := ["music", "library_music", "music_servant", "guest", "darmi"]
 
 var env: Environment
 var floors := {}
@@ -282,10 +282,14 @@ func _spawn_dynamic(dyn_list: Array) -> void:
 			lp2 = Vector3(0, 0.45, 0)
 		elif t2 == "bulb":
 			lp2 = Vector3(0, HouseData.FLOOR_H[room2["f"]] - 0.75, 0)
+		elif t2 == "pawon":
+			lp2 = Vector3(0, 0.3, 0.62)
 		var holder := Node3D.new()
 		holder.transform = e["xf"]
 		(floors[room2["f"]] as Node3D).add_child(holder)
 		_make_light(d2["light"], t2, d2, holder, lp2, room2["f"])
+		if d2.get("embers", false):
+			Audio.play_3d("fire_loop", (e["xf"] as Transform3D) * Vector3(0, 0.3, 0.5), -17.0, floors[room2["f"]], 1.2, 10.0)
 	_flame_mesh = _make_flame_mesh()
 	var halo := QuadMesh.new()
 	halo.size = Vector2(0.17, 0.17)
@@ -346,6 +350,16 @@ func _make_light(lname: String, t: String, d: Dictionary, parent: Node3D, lp: Ve
 			l.omni_range = 6.5
 			l.base = 0.9
 			l.mode = "steady"
+		"lantern":
+			l.light_color = Color(1.0, 0.62, 0.3)
+			l.omni_range = 7.0
+			l.base = 1.15
+			l.omni_attenuation = 1.4
+		"pawon":
+			l.light_color = Color(1.0, 0.42, 0.16)
+			l.omni_range = 4.2
+			l.base = 0.8
+			l.omni_attenuation = 1.5
 		"moonbeam":
 			l.light_color = Color(0.55, 0.65, 0.9)
 			l.omni_range = 3.5
@@ -358,7 +372,7 @@ func _make_light(lname: String, t: String, d: Dictionary, parent: Node3D, lp: Ve
 	if d.get("broken", false):
 		l.mode = "broken"
 	parent.add_child(l)
-	if t in ["candle", "sesajen", "candle_ring", "swing_bulb"]:
+	if t in ["candle", "sesajen", "candle_ring", "swing_bulb", "lantern"]:
 		var g := MeshInstance3D.new()
 		if _glow_mesh == null:
 			_glow_mesh = QuadMesh.new()
@@ -673,7 +687,19 @@ func _spawn_nav_blockers() -> void:
 		# little headroom under it, and its top is either too close to the
 		# floor above (L1) or outside the bake box (L2).
 		var top: float = 2.4 if r["f"] != "L2" else 6.0
+		if HouseData.in_annex(HouseData.room_center(r) + Vector3(0, 1.0, 0)):
+			top = 7.0  # nothing above the gandhok: reach past the bake box
 		_add_blocker(body, Vector3((rc[0] + rc[2]) * 0.5, y0 + (1.0 + top) * 0.5, (rc[1] + rc[3]) * 0.5), Vector3(rc[2] - rc[0], top - 1.0, rc[3] - rc[1]))
+	# The bake box reaches out to the gandhok, so it holds yard ground too:
+	# cover that with slabs (too little headroom under, top above the box) so
+	# the ghost never gets a spot out there, cut off from the house.
+	var ar: Array = HouseData.ANNEX_RECT
+	var wk: Array = HouseData.WALKWAY
+	var outdoor := HouseBuilder.rect_subtract([-34.6, -11.6, -15.1, 11.6], [
+		[float(ar[0]) - 0.05, float(ar[1]) - 0.05, float(ar[2]) + 0.05, float(ar[3]) + 0.05],
+		[float(wk[0]) - 0.1, float(wk[1]), float(wk[2]) + 0.2, float(wk[3])]])
+	for o in outdoor:
+		_add_blocker(body, Vector3((o[0] + o[2]) * 0.5, 3.85, (o[1] + o[3]) * 0.5), Vector3(o[2] - o[0], 6.3, o[3] - o[1]))
 
 
 func _add_blocker(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
@@ -695,7 +721,7 @@ func _bake_nav() -> void:
 	nm.cell_height = 0.1
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1 | 32
-	nm.filter_baking_aabb = AABB(Vector3(-15.5, -4.0, -11.5), Vector3(31.0, 10.6, 23.0))
+	nm.filter_baking_aabb = AABB(Vector3(-34.5, -4.0, -11.5), Vector3(50.0, 10.6, 23.0))
 	# Drop islands under ~9 m2 (table and bed tops, shelves).
 	nm.region_min_size = 20.0
 	nav_region.navigation_mesh = nm
@@ -742,9 +768,9 @@ func _setup_rain() -> void:
 ## Outside: a box of rain around the player. Inside near a door: a box just
 ## outside that door, so the rain shows through the doorway. The rain shader
 ## hides drops under the roofs either way.
-func _update_rain(p: Vector3, near_front: bool, near_back: bool) -> void:
+func _update_rain(p: Vector3, near_front: bool, near_back: bool, near_west := false) -> void:
 	var mode := "off"
-	if outside:
+	if outside or near_west:
 		mode = "around"
 	elif near_front:
 		mode = "front"
@@ -989,10 +1015,13 @@ func _cull(force: bool) -> void:
 			show["AT"] = Game.flag("ladder_down")
 	for f in show.keys():
 		(floors[f] as Node3D).visible = show[f]
-	var near_ext := outside or near_front or near_back
+	# In the gandhok, or by the lower hall's west door: the walkway and the
+	# yard can be seen through the doors and windows.
+	var near_west := HouseData.in_annex(p) or (player_floor == "L1" and p.distance_to(Vector3(-15.0, 0.0, 1.5)) < 7.0)
+	var near_ext := outside or near_front or near_back or near_west
 	(floors["exterior"] as Node3D).visible = near_ext
 	(floors["yard"] as Node3D).visible = near_ext
-	_update_rain(p, near_front, near_back)
+	_update_rain(p, near_front, near_back, near_west)
 	# lights: the nearest few on visible floors
 	var cand := []
 	for l in lights:

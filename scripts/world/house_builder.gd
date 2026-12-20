@@ -14,7 +14,7 @@ const CURTAIN_ROOMS := ["living", "dining", "foyer", "putri", "galeri", "guest",
 const EAVE_Y := 7.2
 const PITCH := 35.0
 const OVERHANG := 0.6
-const YARD := [-24.0, -30.0, 24.0, 34.0]
+const YARD := [-40.0, -30.0, 24.0, 34.0]
 
 var kits := {}
 var chunk_floor := {}
@@ -41,6 +41,7 @@ func build_all() -> void:
 	build_hole_edges()
 	for rl in HouseData.RAILS:
 		build_rail(rl)
+	build_walkway()
 	build_exterior()
 	build_roof()
 	build_yard()
@@ -311,6 +312,11 @@ func build_door_frame(d: Dictionary) -> void:
 		return
 	# casing on both faces
 	var ext: bool = d.get("ext", false)
+	if ext:
+		# threshold across the wall: the floor inside stops at the wall line
+		k.color = Color(0.7, 0.64, 0.58)
+		k.box("wood_dark", Vector3(0, 0.0, 0), Vector3(w, 0.014, T * 2.0 + 0.06), xf, false, 63 & ~8)
+		k.color = Color.WHITE
 	for s in [-1.0, 1.0]:
 		var kk := k
 		if ext:
@@ -546,8 +552,17 @@ func build_rail(rl: Dictionary) -> void:
 
 # ---------------------------------------------------------------- exterior
 func build_exterior() -> void:
+	for b in HouseData.BUILDINGS:
+		_outer_walls(b)
+	_porches()
+
+
+## Outer walls of one building, from the ground to its eave.
+func _outer_walls(b: Dictionary) -> void:
 	var k := kit("exterior", "exterior")
-	var hr: Array = HouseData.HOUSE_RECT
+	var hr: Array = b["rect"]
+	var eave: float = b["eave"]
+	var levels: Array = b["floors"]
 	var gx: float = HouseData.GROUND_Y
 	var sides := [
 		{"axis": "x", "line": float(hr[3]), "sign": 1.0, "a0": float(hr[0]) - T, "a1": float(hr[2]) + T},
@@ -561,7 +576,7 @@ func build_exterior() -> void:
 		var sign: float = sd["sign"]
 		var face_at := line + sign * T
 		var ops := []
-		for f in ["L1", "L2"]:
+		for f in levels:
 			var y0: float = HouseData.FLOOR_Y[f]
 			for o in openings(f, axis, line):
 				var o2: Dictionary = o.duplicate()
@@ -569,7 +584,7 @@ func build_exterior() -> void:
 				o2["y1"] = float(o["y1"]) + y0 - gx
 				ops.append(o2)
 		ops.sort_custom(func(a, b): return a["u0"] < b["u0"])
-		var H := EAVE_Y - gx
+		var H := eave - gx
 		for p in split_wall(sd["a0"], sd["a1"], H, ops):
 			_wall_rect(k, "ext_wall", axis, face_at, sign, p[0], p[1], gx + p[2], gx + p[3], 0.0)
 		var cops := []
@@ -581,8 +596,13 @@ func build_exterior() -> void:
 		# plinth, floor band, eave cornice
 		for sg in free_segments(sd["a0"] - 0.05, sd["a1"] + 0.05, ops, true):
 			_wall_box(k, "plinth", axis, face_at + sign * 0.03, sg[0], sg[1], gx, 0.45, 0.06, false, 63 & ~8)
-		_wall_box(k, "ext_wall", axis, face_at + sign * 0.05, sd["a0"] - 0.1, sd["a1"] + 0.1, 3.25, 3.55, 0.1)
-		_wall_box(k, "ext_wall", axis, face_at + sign * 0.1, sd["a0"] - 0.2, sd["a1"] + 0.2, EAVE_Y - 0.3, EAVE_Y, 0.2)
+		if levels.size() > 1:
+			_wall_box(k, "ext_wall", axis, face_at + sign * 0.05, sd["a0"] - 0.1, sd["a1"] + 0.1, 3.25, 3.55, 0.1)
+		_wall_box(k, "ext_wall", axis, face_at + sign * 0.1, sd["a0"] - 0.2, sd["a1"] + 0.2, eave - 0.3, eave, 0.2)
+
+
+func _porches() -> void:
+	var gx: float = HouseData.GROUND_Y
 	# porch
 	var kp := kit("porch", "exterior")
 	kp.box("tile_check", Vector3(0, gx * 0.5, 12.55), Vector3(12.0, -gx, 2.9), Transform3D.IDENTITY, true, 63 & ~8 & ~32)
@@ -674,6 +694,144 @@ func build_roof() -> void:
 	var base_y := EAVE_Y + (cz - ez0) * tan(deg_to_rad(PITCH)) - 0.4
 	k.box("brick_soot", Vector3(-6.0, (base_y + 14.0) * 0.5, cz), Vector3(1.2, 14.0 - base_y, 1.2))
 	k.box("plinth", Vector3(-6.0, 14.05, cz), Vector3(1.45, 0.15, 1.45))
+	_annex_roof()
+
+
+## Hip roof of the gandhok: its ridge runs north-south (the long way).
+func _annex_roof() -> void:
+	var k := kit("roof_gandhok", "exterior")
+	var b: Dictionary = HouseData.BUILDINGS[1]
+	var hr: Array = b["rect"]
+	var eave: float = b["eave"]
+	var pitch := 30.0
+	var ex0: float = float(hr[0]) - OVERHANG
+	var ez0: float = float(hr[1]) - OVERHANG
+	var ex1: float = float(hr[2]) + OVERHANG
+	var ez1: float = float(hr[3]) + OVERHANG
+	var half_w := (ex1 - ex0) * 0.5
+	var xc := (ex0 + ex1) * 0.5
+	var ry := eave + half_w * tan(deg_to_rad(pitch))
+	var rz0 := ez0 + half_w
+	var rz1 := ez1 - half_w
+	var sl := 1.0 / sin(deg_to_rad(pitch)) / 2.4
+	var vy := func(y: float) -> float: return (ry - y) * sl
+	# west (-X)
+	var A := Vector3(ex0, eave, ez0)
+	var B := Vector3(ex0, eave, ez1)
+	var C := Vector3(xc, ry, rz1)
+	var D := Vector3(xc, ry, rz0)
+	k.quad("roof_tile", A, B, C, D, Vector2(A.z / 2.4, vy.call(A.y)), Vector2(B.z / 2.4, vy.call(B.y)), Vector2(C.z / 2.4, 0), Vector2(D.z / 2.4, 0))
+	# east (+X)
+	A = Vector3(ex1, eave, ez1)
+	B = Vector3(ex1, eave, ez0)
+	C = Vector3(xc, ry, rz0)
+	D = Vector3(xc, ry, rz1)
+	k.quad("roof_tile", A, B, C, D, Vector2(-A.z / 2.4, vy.call(A.y)), Vector2(-B.z / 2.4, vy.call(B.y)), Vector2(-C.z / 2.4, 0), Vector2(-D.z / 2.4, 0))
+	# south (+Z)
+	A = Vector3(ex0, eave, ez1)
+	B = Vector3(ex1, eave, ez1)
+	C = Vector3(xc, ry, rz1)
+	k.tri("roof_tile", A, B, C, Vector2(A.x / 2.4, vy.call(A.y)), Vector2(B.x / 2.4, vy.call(B.y)), Vector2(C.x / 2.4, 0))
+	# north (-Z)
+	A = Vector3(ex1, eave, ez0)
+	B = Vector3(ex0, eave, ez0)
+	C = Vector3(xc, ry, rz0)
+	k.tri("roof_tile", A, B, C, Vector2(-A.x / 2.4, vy.call(A.y)), Vector2(-B.x / 2.4, vy.call(B.y)), Vector2(-C.x / 2.4, 0))
+	k.color = Color(0.55, 0.3, 0.2)
+	k.rod("plain", Vector3(xc, ry + 0.05, rz0), Vector3(xc, ry + 0.05, rz1), 0.11, 6)
+	k.color = Color(0.45, 0.4, 0.34)
+	k.rect("wood_rough", "y", eave, -1, [ex0, ez0, ex1, float(hr[1]) - T])
+	k.rect("wood_rough", "y", eave, -1, [ex0, float(hr[3]) + T, ex1, ez1])
+	k.rect("wood_rough", "y", eave, -1, [ex0, float(hr[1]) - T, float(hr[0]) - T, float(hr[3]) + T])
+	k.rect("wood_rough", "y", eave, -1, [float(hr[2]) + T, float(hr[1]) - T, ex1, float(hr[3]) + T])
+	k.color = Color.WHITE
+	k.box("wood_dark", Vector3(xc, eave - 0.05, ez1), Vector3(ex1 - ex0, 0.2, 0.05))
+	k.box("wood_dark", Vector3(xc, eave - 0.05, ez0), Vector3(ex1 - ex0, 0.2, 0.05))
+	k.box("wood_dark", Vector3(ex0, eave - 0.05, (ez0 + ez1) * 0.5), Vector3(0.05, 0.2, ez1 - ez0))
+	k.box("wood_dark", Vector3(ex1, eave - 0.05, (ez0 + ez1) * 0.5), Vector3(0.05, 0.2, ez1 - ez0))
+	# the pawon's smoke stack, on the south slope
+	var sx := -26.4
+	var sz := 8.2
+	var base_y := eave + (ez1 - sz) * tan(deg_to_rad(pitch)) - 0.3
+	k.box("brick_soot", Vector3(sx, (base_y + 6.0) * 0.5, sz), Vector3(0.6, 6.0 - base_y, 0.6))
+	k.box("plinth", Vector3(sx, 6.05, sz), Vector3(0.78, 0.1, 0.78))
+
+
+## Covered walkway (selasar) from the lower hall's west door to the gandhok:
+## a plank deck on a stone base, posts on stone umpak, railings both sides
+## and a tiled gable roof that tucks under the gandhok's eave.
+func build_walkway() -> void:
+	var k := kit("selasar", "exterior")
+	var wr: Array = HouseData.WALKWAY
+	var gx: float = HouseData.GROUND_Y
+	var xa: float = float(wr[0]) + T
+	var xb: float = float(wr[2]) - T
+	var za: float = wr[1]
+	var zb: float = wr[3]
+	var cx := (xa + xb) * 0.5
+	var cz := (za + zb) * 0.5
+	var ln := xb - xa
+	k.box("plinth", Vector3(cx, (gx - 0.04) * 0.5, cz), Vector3(ln, -gx - 0.04, zb - za), Transform3D.IDENTITY, false, 4 | 16 | 32)
+	k.color = Color(0.6, 0.5, 0.4)
+	k.box("wood_rough", Vector3(cx, -0.02, cz), Vector3(ln, 0.04, zb - za + 0.06), Transform3D.IDENTITY, false, 4 | 16 | 32)
+	k.color = Color.WHITE
+	# the deck runs into both doorways (the wall thickness has no floor)
+	k.add_box_shape(Vector3((float(wr[0]) + float(wr[2])) * 0.5, gx * 0.5, cz), Vector3(float(wr[2]) - float(wr[0]), -gx, zb - za))
+	var posts := 5
+	var post_h := 2.6
+	var pxs := []
+	for i in posts:
+		pxs.append(lerpf(xa + 0.25, xb - 0.25, float(i) / (posts - 1)))
+	for px in pxs:
+		for pz in [za + 0.1, zb - 0.1]:
+			k.box("plinth", Vector3(px, 0.06, pz), Vector3(0.24, 0.12, 0.24), Transform3D.IDENTITY, false, 63 & ~8)
+			k.color = Color(0.62, 0.54, 0.46)
+			k.box("wood_dark", Vector3(px, 0.12 + (post_h - 0.12) * 0.5, pz), Vector3(0.12, post_h - 0.12, 0.12), Transform3D.IDENTITY, false, 63 & ~8 & ~4)
+			k.color = Color.WHITE
+		# tie beam and king post
+		k.color = Color(0.62, 0.54, 0.46)
+		k.box("wood_dark", Vector3(px, post_h + 0.05, cz), Vector3(0.1, 0.1, zb - za + 0.1))
+		k.box("wood_dark", Vector3(px, post_h + 0.3, cz), Vector3(0.08, 0.42, 0.08), Transform3D.IDENTITY, false, 63 & ~8)
+		k.color = Color.WHITE
+	k.color = Color(0.62, 0.54, 0.46)
+	for pz in [za + 0.1, zb - 0.1]:
+		k.box("wood_dark", Vector3(cx, post_h + 0.05, pz), Vector3(ln, 0.14, 0.14))
+	k.box("wood_dark", Vector3(cx, post_h + 0.56, cz), Vector3(ln, 0.12, 0.1))
+	k.color = Color.WHITE
+	# railings: top and bottom rails, balusters, one collision box each side
+	for pz in [za + 0.1, zb - 0.1]:
+		k.color = Color(0.62, 0.54, 0.46)
+		k.box("wood_dark", Vector3(cx, 0.9, pz), Vector3(ln, 0.07, 0.09))
+		k.box("wood_dark", Vector3(cx, 0.14, pz), Vector3(ln, 0.05, 0.06))
+		k.color = Color(0.56, 0.48, 0.4)
+		var nb := int(ln / 0.16)
+		for i in nb + 1:
+			var bx := xa + ln * float(i) / nb
+			k.box("wood_rough", Vector3(bx, 0.52, pz), Vector3(0.035, 0.72, 0.035), Transform3D.IDENTITY, false, 63 & ~4 & ~8)
+		k.color = Color.WHITE
+		k.add_box_shape(Vector3(cx, 0.52, pz), Vector3(ln, 1.05, 0.12))
+	# gable roof along the walkway
+	var ey := post_h + 0.02
+	var ry := post_h + 0.68
+	var e0 := za - 0.45
+	var e1 := zb + 0.45
+	var slope := Vector2(cz - e0, ry - ey).length() / 2.4
+	k.quad("roof_tile", Vector3(xa, ey, e1), Vector3(xb, ey, e1), Vector3(xb, ry, cz), Vector3(xa, ry, cz),
+		Vector2(xa / 2.4, slope), Vector2(xb / 2.4, slope), Vector2(xb / 2.4, 0), Vector2(xa / 2.4, 0))
+	k.quad("roof_tile", Vector3(xb, ey, e0), Vector3(xa, ey, e0), Vector3(xa, ry, cz), Vector3(xb, ry, cz),
+		Vector2(-xb / 2.4, slope), Vector2(-xa / 2.4, slope), Vector2(-xa / 2.4, 0), Vector2(-xb / 2.4, 0))
+	# underside boards
+	var dn := Vector3(0, -0.05, 0)
+	k.color = Color(0.4, 0.34, 0.28)
+	k.quad("wood_rough", Vector3(xa, ey, e1) + dn, Vector3(xa, ry, cz) + dn, Vector3(xb, ry, cz) + dn, Vector3(xb, ey, e1) + dn,
+		Vector2(0, 0), Vector2(0, 0.7), Vector2(2.8, 0.7), Vector2(2.8, 0))
+	k.quad("wood_rough", Vector3(xb, ey, e0) + dn, Vector3(xb, ry, cz) + dn, Vector3(xa, ry, cz) + dn, Vector3(xa, ey, e0) + dn,
+		Vector2(0, 0), Vector2(0, 0.7), Vector2(2.8, 0.7), Vector2(2.8, 0))
+	k.color = Color(0.55, 0.3, 0.2)
+	k.rod("plain", Vector3(xa, ry + 0.04, cz), Vector3(xb, ry + 0.04, cz), 0.07, 5)
+	k.color = Color.WHITE
+	for ez in [e0, e1]:
+		k.box("wood_dark", Vector3(cx, ey - 0.04, ez), Vector3(ln, 0.14, 0.04))
 
 
 # ---------------------------------------------------------------- yard
@@ -686,9 +844,11 @@ func build_yard() -> void:
 	var z1: float = YARD[3]
 	# Ground everywhere except under the house: a slab there would cover the
 	# cellar stair hole (and the basement would be unreachable).
-	var hr: Array = HouseData.HOUSE_RECT
-	var house := [float(hr[0]) - T, float(hr[1]) - T, float(hr[2]) + T, float(hr[3]) + T]
-	for p in rect_subtract([x0, z0, x1, z1], [house]):
+	var cut := []
+	for b in HouseData.BUILDINGS:
+		var hr: Array = b["rect"]
+		cut.append([float(hr[0]) - T, float(hr[1]) - T, float(hr[2]) + T, float(hr[3]) + T])
+	for p in rect_subtract([x0, z0, x1, z1], cut):
 		k.rect("ground", "y", gx, 1, p)
 		k.add_box_shape(Vector3((p[0] + p[2]) * 0.5, gx - 0.5, (p[1] + p[3]) * 0.5), Vector3(p[2] - p[0], 1.0, p[3] - p[1]))
 	# paths
@@ -718,9 +878,10 @@ func build_yard() -> void:
 	k.add_box_shape(Vector3(0, gx + 1.1, z1), Vector3(3.8, 2.2, 0.2))
 	# bamboo side fences: keep the back yard closed off
 	k.color = Color(0.72, 0.62, 0.38)
-	for side in [-1.0, 1.0]:
-		var fa: float = 15.1 * side
-		var fb: float = x1 * side
+	var ar: Array = HouseData.ANNEX_RECT
+	for seg in [[15.1, x1], [-15.1, float(ar[2]) - T], [float(ar[0]) - T, x0]]:
+		var fa: float = seg[0]
+		var fb: float = seg[1]
 		var cxf: float = (fa + fb) * 0.5
 		k.box("wood_rough", Vector3(cxf, gx + 1.05, 0.0), Vector3(absf(fb - fa), 2.1, 0.12), Transform3D.IDENTITY, true)
 		var cnt := int(absf(fb - fa) / 1.5)
@@ -736,6 +897,8 @@ func build_yard() -> void:
 	_kamboja(k, Vector3(-20.0, gx, 6.0), 0.9)
 	_kamboja(k, Vector3(16.0, gx, -26.0), 1.0)
 	_kamboja(k, Vector3(-12.0, gx, -22.0), 0.9)
+	_kamboja(k, Vector3(-37.0, gx, 15.5), 0.85)
+	_banyan(k, Vector3(-30.0, gx, -21.0))
 	# old graves under the back kamboja
 	for gp in [Vector3(13.5, gx, -24.0), Vector3(15.3, gx, -23.2), Vector3(17.6, gx, -22.8)]:
 		k.box("plinth", gp + Vector3(0, 0.12, 0), Vector3(0.9, 0.24, 1.8), Transform3D.IDENTITY, true)

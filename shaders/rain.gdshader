@@ -12,6 +12,10 @@ uniform float eave_y = 6.8;
 uniform float pitch_k = 0.7;
 uniform vec4 porch = vec4(-6.5, 11.0, 6.5, 14.5);
 uniform vec4 back_porch = vec4(8.7, -12.3, 11.3, -11.0);
+// The gandhok (servants' wing) and the covered walkway to it.
+uniform vec4 annex = vec4(-34.6, -6.6, -21.4, 9.6);
+uniform float annex_eave = 3.5;
+uniform vec4 walkway = vec4(-22.0, 0.05, -15.0, 2.95);
 
 bool in_rect(vec2 p, vec4 r) {
 	return p.x > r.x && p.x < r.z && p.y > r.y && p.y < r.w;
@@ -31,6 +35,13 @@ void vertex() {
 		hidden = c.y < eave_y + d * pitch_k;
 	}
 	if (c.y < 4.0 && (in_rect(c.xz, porch) || in_rect(c.xz, back_porch))) {
+		hidden = true;
+	}
+	if (in_rect(c.xz, annex)) {
+		float da = min(min(c.x - annex.x, annex.z - c.x), min(c.z - annex.y, annex.w - c.z));
+		hidden = hidden || c.y < annex_eave + da * 0.55;
+	}
+	if (c.y < 3.2 && in_rect(c.xz, walkway)) {
 		hidden = true;
 	}
 	if (hidden) {
