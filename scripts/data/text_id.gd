@@ -14,6 +14,7 @@ const T := {
 	"(She knows you're here.)": "(Dia tahu kamu di sini.)",
 	"(Sobbing... from inside the kiln?)": "(Isak tangis... dari dalam tungku?)",
 	"(Someone is standing right below the ladder... Wait.)": "(Ada yang berdiri tepat di bawah tangga... Tunggu dulu.)",
+	"(Someone says your name. Right behind you.)": "(Ada yang menyebut namamu. Tepat di belakangmu.)",
 	"(The blood is still wet...)": "(Darahnya masih basah...)",
 	"(The candles flare up again... by themselves.)": "(Lilin-lilin menyala lagi... sendiri.)",
 	"(The cradle is moving by itself...)": "(Buaian itu bergerak sendiri...)",

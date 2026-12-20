@@ -614,6 +614,11 @@ func _footstep() -> void:
 			Audio.play("breath_heavy", -16.0, "Voice", randf_range(1.0, 1.1))
 
 
+## What the player is standing on: "wood", "stone" or "mud".
+func surface() -> String:
+	return _surface()
+
+
 func _surface() -> String:
 	var p := global_position
 	for s in HouseData.STAIRS:

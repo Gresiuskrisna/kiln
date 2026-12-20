@@ -33,6 +33,7 @@ var _hint_t := 0.0
 var _obj_t := 0.0
 var _obj_key := ""  # the objective in English, as Game gives it
 var _fear := 0.0
+var _dread := 0.0
 var _haunt := 0.0
 var _haunt_target := 0.0
 var _damage := 0.0
@@ -101,7 +102,7 @@ func bind(w: Node) -> void:
 
 func _apply_settings() -> void:
 	post.set_shader_parameter("brightness", Settings.brightness)
-	post.set_shader_parameter("grain", [0.03, 0.045, 0.05, 0.05][clampi(Settings.quality, 0, 3)])
+	_apply_grain()
 	post.set_shader_parameter("ca_base", Settings.tier().get("ca", 0.0))
 	_sharpen_scale = -1.0
 	if fps_lbl:
@@ -245,6 +246,17 @@ func show_loading(on: bool, p: float) -> void:
 
 func set_fear(f: float) -> void:
 	_fear = f
+
+
+## 0..1, how far into the night: the vignette closes in, the grain thickens.
+func set_dread(d: float) -> void:
+	_dread = d
+	_apply_grain()
+
+
+func _apply_grain() -> void:
+	if post:
+		post.set_shader_parameter("grain", [0.03, 0.045, 0.05, 0.05][clampi(Settings.quality, 0, 3)] + _dread * 0.025)
 
 
 ## How close and plain she is (0..1): the picture tears in dark bars.
@@ -445,7 +457,7 @@ func _process(delta: float) -> void:
 	post.set_shader_parameter("fear", _fear)
 	post.set_shader_parameter("damage", clampf(maxf(_damage, wound), 0.0, 1.0))
 	post.set_shader_parameter("nv", _nv)
-	post.set_shader_parameter("vignette", 0.55 + _fear * 0.15)
+	post.set_shader_parameter("vignette", 0.55 + _dread * 0.12 + _fear * 0.15)
 	# Sharpen at the size of a 3D pixel, which grows as the view renders smaller.
 	var rs: float = Settings.render_scale()
 	if absf(rs - _sharpen_scale) > 0.001:

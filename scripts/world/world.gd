@@ -15,6 +15,8 @@ var lights: Array[FlickerLight] = []
 var light_floor := {}
 ## Candle flame meshes and their floors (snuffed in a blackout).
 var flames: Array[MeshInstance3D] = []
+## FlickerLight -> the prop type that made it ("candle", "hang_lamp", ...).
+var light_type := {}
 var flame_floor := {}
 ## Blood writing shown so far (id -> MeshInstance3D).
 var writings := {}
@@ -394,6 +396,7 @@ func _make_light(lname: String, t: String, d: Dictionary, parent: Node3D, lp: Ve
 	lights.append(l)
 	light_floor[l] = f
 	light_by_name[lname] = l
+	light_type[l] = t
 
 
 func _make_prop_area(e: Dictionary) -> void:

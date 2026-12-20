@@ -526,7 +526,7 @@ func _ambient_sounds(delta: float, dist: float) -> void:
 	if _whisper_t <= 0.0:
 		_whisper_t = randf_range(14.0, 30.0)
 		if dist < 8.0 and not sees_player:
-			var w: String = ["whisper_raka", "whisper_laras", "whisper_pulang", "whisper_close"][randi() % 4]
+			var w: String = ["whisper_ryan", "whisper_laura", "whisper_gohome", "whisper_close"][randi() % 4]
 			Audio.play_3d(w, global_position + Vector3(0, 1.55, 0), -6.0, null, 2.0, 12.0, "Voice")
 	_jasmine_t -= delta
 	if _jasmine_t <= 0.0 and dist < 9.0 and not on_screen and state != S.CHASE:

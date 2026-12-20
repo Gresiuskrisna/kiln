@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural sound design for TUNGKU.
+"""Procedural sound design for Lullaby of Ash.
 
 Every sound is synthesised here (formant voice synthesis, stick-slip creaks,
 modal impacts, composed music) and encoded to OGG Vorbis with ffmpeg.
@@ -544,31 +544,34 @@ def whisper_word(seed, word):
     def sil(d):
         S.append(dict(dur=d, env="sil", amp=0, voiced=0))
 
-    if word == "raka":
+    if word == "ryan":  # "rye-en"
         add(0.07, ("r", "r"), 0.7, "flat")
-        add(0.32, ("r", "a"))
-        sil(0.06)
-        add(0.025, ("K", "K"), 0.9, "flat")
-        add(0.45, ("a", "a"), 1.0, "long")
-    elif word == "laras":
-        add(0.07, ("l", "l"), 0.7, "flat")
-        add(0.28, ("l", "a"))
-        add(0.06, ("r", "r"), 0.6, "flat")
         add(0.28, ("r", "a"))
-        add(0.22, ("S", "S"), 0.7, "flat")
-    elif word == "pulang":  # "pu-lang"
+        add(0.13, ("a", "i"), 0.9)
+        add(0.06, ("i", "e"), 0.8, "flat")
+        add(0.36, ("e", "n"), 1.0, "long")
+    elif word == "laura":  # "law-ra"
+        add(0.07, ("l", "l"), 0.7, "flat")
+        add(0.3, ("l", "o"))
+        add(0.06, ("r", "r"), 0.6, "flat")
+        add(0.42, ("r", "a"), 1.0, "long")
+    elif word == "gohome":  # "go home", the m drawn out
         sil(0.03)
-        add(0.02, ("K", "K"), 0.6, "flat")
-        add(0.2, ("u", "u"))
-        add(0.06, ("l", "l"), 0.6, "flat")
-        add(0.45, ("l", "a"), 1.0, "long")
-    elif word == "anakku":  # "a-nak-ku", the last vowel drawn out
-        add(0.26, ("a", "a"), 0.8)
-        add(0.06, ("n", "n"), 0.5, "flat")
-        add(0.24, ("n", "a"))
+        add(0.025, ("K", "K"), 0.6, "flat")
+        add(0.22, ("o", "u"))
         sil(0.05)
-        add(0.03, ("K", "K"), 0.9, "flat")
-        add(0.7, ("u", "u"), 1.0, "long")
+        add(0.07, ("F", "F"), 0.35, "flat")
+        add(0.26, ("o", "u"))
+        add(0.42, ("m", "m"), 0.8, "long")
+    elif word == "mybaby":  # "my ba-by", the last vowel drawn out
+        add(0.08, ("m", "m"), 0.6, "flat")
+        add(0.3, ("a", "i"))
+        sil(0.07)
+        add(0.02, ("K", "K"), 0.55, "flat")
+        add(0.24, ("e", "i"))
+        sil(0.05)
+        add(0.02, ("K", "K"), 0.55, "flat")
+        add(0.65, ("i", "i"), 1.0, "long")
     y = voice([dict(dur=0.1, env="sil", amp=0, voiced=0)] + S, seed, breath=0.0, fscale=1.08, bw_scale=1.5, trans=0.3)
     return y
 
@@ -751,7 +754,7 @@ def build_ghost():
     write("ghost_laugh2", ghost_laugh(23, 600, 6, 1.2))
     w = make_whisper(31, 9.0)
     write("ghost_whisper_loop", loopify(reverb(w, 1.2, 0.3, 0.02, 3, tail=True)[:len(w)], 0.8), loop=True)
-    for i, word in enumerate(["raka", "laras", "pulang", "anakku"]):
+    for i, word in enumerate(["ryan", "laura", "gohome", "mybaby"]):
         y = whisper_word(40 + i, word)
         y = np.concatenate([y, np.zeros(secs(0.4))])
         write("whisper_" + word, reverb_st(y, 1.4, 0.35, 0.02, 60 + i))
@@ -869,6 +872,40 @@ def build_items():
     write("wardrobe", y)
 
 
+def dread_drone(D=26.0, XF=4.0):
+    """The night thickening: a dissonant low cluster that breathes, a far-off
+    moan in the walls, and now and then two glassy tones rubbing together.
+    Mixed in louder the further the story goes."""
+    n = secs(D + XF)
+    t = np.arange(n) / SR
+    out = []
+    for ch in range(2):
+        cl = np.zeros(n)
+        for i, f in enumerate([73.4, 77.8, 110.0, 116.5, 146.8]):
+            am = 0.5 + 0.5 * smoothrand(n, 0.07, 800 + i + 10 * ch)
+            wob = 1 + 0.002 * smoothrand(n, 0.12, 820 + i + 10 * ch)
+            cl += np.sin(2 * np.pi * np.cumsum(f * wob) / SR) * am / (1 + 0.5 * i)
+        cl = lp(cl, 420)
+        # a moan: noise through the formants of a long "oh", swelling slowly
+        src = pink(n, 840 + ch)
+        moan = peak(src, 480, 6) + 0.6 * peak(src, 880, 7) + 0.2 * peak(src, 2600, 9)
+        moan = bp(moan, 200, 3000) * (0.5 + 0.5 * smoothrand(n, 0.06, 850 + ch)) ** 2
+        cl /= np.std(cl) + 1e-9
+        moan /= np.std(moan) + 1e-9
+        y = cl * 0.5 + moan * 0.22
+        # two glass tones a semitone apart, twice in the loop
+        for k, (f1, at) in enumerate([(1318.5, 6.0), (1396.9, 15.5)]):
+            m = secs(5.0)
+            tt2 = np.arange(m) / SR
+            env = np.sin(np.pi * tt2 / 5.0) ** 3
+            tone = (np.sin(2 * np.pi * f1 * tt2) + 0.5 * np.sin(2 * np.pi * (f1 * 1.006) * tt2)) * env * 0.1
+            place(y, tone, at + 0.02 * ch, 1.0)
+        out.append(y)
+    x = np.stack(out, -1)
+    x = reverb_st(x[:, 0] * 0.5 + x[:, 1] * 0.5, 3.0, 0.3, 0.03, 860)[:n] * 0.6 + x * 0.7
+    return loopify(x, XF)
+
+
 def build_world():
     print("[world]")
     # --- house ambience loop (stereo 30 s)
@@ -900,6 +937,7 @@ def build_world():
     place(L, groan, 9.0, 0.6)
     place(R, groan, 9.03, 0.5)
     write("amb_basement", loopify(np.stack([L, R], -1), XF), peak_db=-3, loop=True)
+    write("dread_drone", dread_drone(), peak_db=-3, loop=True)
 
     # --- rain
     def rain(dur, seed, bright):

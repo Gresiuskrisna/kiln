@@ -53,6 +53,7 @@ const WRITING_LINES := {
 	"dingin": "Ryan: \"So cold\"... The baby. That kiln...",
 }
 var _writing_t := 0.0
+var atmosphere: Atmosphere
 
 
 func setup(w: Node) -> void:
@@ -66,6 +67,11 @@ func setup(w: Node) -> void:
 
 func start() -> void:
 	Audio.music("", 0.0, 1.0)
+	if atmosphere == null:
+		atmosphere = Atmosphere.new()
+		atmosphere.name = "Atmosphere"
+		add_child(atmosphere)
+		atmosphere.setup(self)
 	# clock in the foyer
 	for d in HouseData.PROPS["foyer"]:
 		if d["t"] == "clock":
@@ -560,7 +566,7 @@ func _peek() -> bool:
 		if absf(side) > 0.3:
 			ghost.model.set_lean(-signf(side) * 0.42 * clampf(absf(side) * 1.4, 0.0, 1.0))
 		if randf() < 0.5:
-			Audio.play_3d("whisper_anakku", chest, -12.0, null, 2.0, 16.0, "Voice")
+			Audio.play_3d("whisper_mybaby", chest, -12.0, null, 2.0, 16.0, "Voice")
 		return true
 	return false
 
@@ -700,7 +706,7 @@ func _on_lurk_seen(kind: String) -> void:
 
 func _on_lurk_missed(kind: String) -> void:
 	if kind == "jolt":
-		Audio.play_3d("whisper_anakku", player.cam.global_position + player.global_transform.basis.z * 1.5, -10.0, null, 1.5, 10.0, "Voice")
+		Audio.play_3d("whisper_mybaby", player.cam.global_position + player.global_transform.basis.z * 1.5, -10.0, null, 1.5, 10.0, "Voice")
 		Game.subtitle.emit(tr("(...my baby...  The smell of lilies fades.)"), 3.5)
 
 
@@ -800,7 +806,7 @@ func on_trigger(id: String) -> void:
 			if Game.flag("finale_done") and not Game.flag(key):
 				Game.set_flag(key)
 				Game.subtitle.emit(tr("Ryan: The rain's easing off... Laura! LAURA!"), 4.0)
-				Audio.play("whisper_laras", -8.0, "Far")
+				Audio.play("whisper_laura", -8.0, "Far")
 		"well":
 			if Game.flag("finale_done"):
 				_ending()
@@ -913,7 +919,7 @@ func on_inspect(key: String, a: Interactable) -> void:
 				Audio.play("whisper_close", -6.0, "Voice")
 		"sesajen":
 			if randf() < 0.3:
-				Audio.play("whisper_pulang", -10.0, "Voice")
+				Audio.play("whisper_gohome", -10.0, "Voice")
 		"bathtub":
 			Audio.play_3d("drip1", a.global_position + Vector3(0, 0.6, 0), -4.0)
 		"rocking_chair":

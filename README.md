@@ -17,6 +17,10 @@ dan ia masih mencari bayinya.
 - Hantu yang berkeliaran sendiri. Ia mendengar langkah kaki dan lari, melihat
   sorot senter, mencari ke tempat yang mencurigakan, dan mengejar. Ia juga bisa
   muncul tiba-tiba, berdiri di belakangmu, atau mematikan lampu.
+- Rumahnya sendiri ikut menghantui, makin parah sepanjang malam: langkah kaki
+  yang masih terdengar sesudah kamu berhenti, namamu dibisikkan dari belakang,
+  ketukan di dalam dinding, tangis bayi dari lantai atas, lilin yang padam satu
+  per satu, dan dengung rendah yang makin tebal.
 - Sembunyi di lemari atau kolong ranjang, lalu tahan napas saat ia dekat.
 - Ruangan aman yang ada radionya: ia tidak pernah masuk ke situ.
 - Senter dengan baterai terbatas, plus kamera Laura dengan mode malam.
@@ -79,5 +83,7 @@ Catatan:
     punya terjemahan Indonesia dengan format yang sama.
   - `godot --headless res://tests/run_game.tscn` memainkan seluruh cerita
     secara otomatis, dari awal sampai akhir.
+  - `godot --headless res://tests/atmos_test.tscn` mengecek suasana rumah:
+    langkah palsu, bisikan, ketukan, tangis bayi, lilin padam, dan dengung.
   - `tests/shots.tscn` mengambil screenshot untuk dicek (butuh renderer
     sungguhan, bukan `--headless`).

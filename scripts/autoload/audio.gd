@@ -2,11 +2,12 @@ extends Node
 ## Sound bank, bus layout, one-shots (2D/3D), looping layers and music.
 
 const LOOPS := ["amb_house", "amb_basement", "rain_outside", "rain_inside", "chase_loop", "tension_loop",
-	"menu_music", "fire_loop", "radio_static", "clock_tick", "breath_heavy", "ghost_whisper_loop"]
+	"menu_music", "fire_loop", "radio_static", "clock_tick", "breath_heavy", "ghost_whisper_loop", "dread_drone"]
 
 var _cache := {}
 var _layers := {}
 var _tweens := {}
+var _targets := {}
 var _music_name := ""
 var _music_player: AudioStreamPlayer
 
@@ -160,18 +161,33 @@ func layer(id: String, sound: String, target_db: float, fade := 1.5, bus := "Amb
 		p.volume_db = -60.0
 		add_child(p)
 		_layers[id] = p
+	var started := false
 	if sound != "" and p.stream != stream(sound):
 		p.stream = stream(sound)
 		p.play()
+		started = true
 	elif not p.playing and target_db > -59.0 and p.stream != null:
 		p.play()
-	if _tweens.has(id) and _tweens[id] and (_tweens[id] as Tween).is_valid():
-		(_tweens[id] as Tween).kill()
+		started = true
+	var old: Tween = _tweens.get(id)
+	var fading := old != null and old.is_valid()
+	# Callers set their layers every frame: the same target again leaves the
+	# fade under way alone (unless a quicker one is asked for) instead of
+	# making a new tween each frame, which also never let a fade-out finish.
+	var last: Vector2 = _targets.get(id, Vector2(999.0, 0.0))
+	if not started and absf(last.x - target_db) < 0.25:
+		if fading and fade >= last.y - 0.01:
+			return
+		if not fading and (not p.playing or absf(p.volume_db - target_db) < 0.25):
+			return
+	if fading:
+		old.kill()
 	var tw := create_tween()
 	tw.tween_property(p, "volume_db", target_db, maxf(fade, 0.01))
 	if target_db <= -59.0:
 		tw.tween_callback(p.stop)
 	_tweens[id] = tw
+	_targets[id] = Vector2(target_db, fade)
 
 
 func layer_volume(id: String) -> float:
