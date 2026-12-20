@@ -14,6 +14,8 @@ uniform float damage = 0.0;
 uniform float fade_black = 0.0;
 uniform float warmth = 0.0;
 uniform float sharpen = 0.0;
+// Colour fringe at the edges when nothing is happening (higher tiers only).
+uniform float ca_base = 0.0;
 uniform float sharpen_px = 1.0;
 uniform float glitch = 0.0;
 // Her presence nearby (0..1): the picture breaks into dark sliding bars in
@@ -46,12 +48,14 @@ void fragment() {
 	}
 	vec2 dir = uv - 0.5;
 	float pulse = 0.5 + 0.5 * sin(TIME * 7.0);
-	float ca = 0.0015 + fear * (0.004 + 0.003 * pulse) + nv * 0.0015 + glitch * 0.012;
+	float ca = ca_base + fear * (0.004 + 0.003 * pulse) + nv * 0.0015 + glitch * 0.012;
 	vec3 c0 = texture(screen_tex, uv).rgb;
-	vec3 col;
-	col.r = texture(screen_tex, uv + dir * ca).r;
-	col.g = c0.g;
-	col.b = texture(screen_tex, uv - dir * ca).b;
+	vec3 col = c0;
+	if (ca > 0.0003) {
+		// Two extra full-screen samples: only while there is a fringe to show.
+		col.r = texture(screen_tex, uv + dir * ca).r;
+		col.b = texture(screen_tex, uv - dir * ca).b;
+	}
 
 	if (sharpen > 0.001) {
 		// Contrast-limited unsharp mask: clamped to the local min/max so

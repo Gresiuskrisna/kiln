@@ -17,6 +17,9 @@ var bevel := 0.0
 
 
 func _surf(mat: String) -> Dictionary:
+	# Materials that share a texture share a surface (one draw call); the UVs
+	# keep each one's own tile size.
+	mat = Mats.ALIAS.get(mat, mat)
 	if not surfaces.has(mat):
 		# Plain Arrays (reference semantics) so appends are amortised O(1);
 		# converted to packed arrays once in commit().

@@ -41,6 +41,10 @@ const TEXTURED := {
 	"metal_rust": ["metal_rust", 0.6, 0.45, 0.8],
 }
 
+## Drawn with another material's surface: same texture, near enough in
+## finish that one draw call can serve both (see MeshKit._surf).
+const ALIAS := {"wood_trim": "wood_dark", "plinth": "stone", "path_stone": "stone"}
+
 static var _cache := {}
 static var _tex := {}
 

@@ -214,6 +214,7 @@ func open_from(from: Vector3, fast := false, silent := false) -> void:
 	speed = 6.0 if fast else 2.2
 	is_open = true
 	_shape.set_deferred("disabled", true)
+	get_tree().call_group("world", "on_door_changed")
 	if not silent:
 		var snd := "door_slam" if fast else "door_open"
 		Audio.play_3d(snd, global_position + Vector3(0, 1.2, 0), -2.0 if fast else -5.0, null, 3.0, 28.0, "SFX", randf_range(0.85, 1.05) * (0.7 if kind == "iron" else 1.0))
@@ -238,6 +239,8 @@ func set_open_instant(open: bool, toward_neg_z := true) -> void:
 	for i in _hinges.size():
 		_hinges[i].rotation.y = angle * _signs[i]
 	_shape.disabled = open
+	if is_inside_tree():
+		get_tree().call_group("world", "on_door_changed")
 
 
 func is_closed() -> bool:

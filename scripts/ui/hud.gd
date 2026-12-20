@@ -100,7 +100,7 @@ func bind(w: Node) -> void:
 func _apply_settings() -> void:
 	post.set_shader_parameter("brightness", Settings.brightness)
 	post.set_shader_parameter("grain", [0.03, 0.045, 0.05, 0.05][clampi(Settings.quality, 0, 3)])
-	post.set_shader_parameter("sharpen", Settings.tier()["sharpen"])
+	post.set_shader_parameter("ca_base", Settings.tier().get("ca", 0.0))
 	_sharpen_scale = -1.0
 	if fps_lbl:
 		fps_lbl.visible = Settings.show_fps
@@ -441,6 +441,9 @@ func _process(delta: float) -> void:
 	if absf(rs - _sharpen_scale) > 0.001:
 		_sharpen_scale = rs
 		post.set_shader_parameter("sharpen_px", clampf(1.0 / maxf(rs, 0.3), 1.0, 1.8))
+		# At (nearly) full resolution there is no softness to undo: skip the
+		# four extra full-screen samples.
+		post.set_shader_parameter("sharpen", Settings.tier()["sharpen"] if rs < 0.97 else 0.0)
 	if _glitch > 0.0:
 		_glitch = maxf(0.0, _glitch - delta)
 		post.set_shader_parameter("glitch", clampf(_glitch * 2.5, 0.0, 1.0))

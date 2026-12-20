@@ -40,6 +40,60 @@ func shot(name: String) -> void:
 	print("shot ", name)
 
 
+## Render load at the current spot, averaged over 20 frames: draw calls,
+## objects, primitives, and the lights in use (positional, shadowed).
+func perf_stats(name: String) -> void:
+	var dc := 0.0
+	var ob := 0.0
+	var pr := 0.0
+	var n := 20
+	for i in n:
+		await RenderingServer.frame_post_draw
+		dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		ob += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+		pr += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	var lit := 0
+	var shad := 0
+	for l in get_tree().root.find_children("*", "Light3D", true, false):
+		var lt := l as Light3D
+		if lt is DirectionalLight3D or not lt.is_visible_in_tree() or lt.light_energy <= 0.0:
+			continue
+		lit += 1
+		if lt.shadow_enabled:
+			shad += 1
+	var meshes := 0
+	for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		if (m as MeshInstance3D).is_visible_in_tree():
+			meshes += 1
+	print("PERF %-10s draws %5d  objects %4d  prims %7d  lights %2d  shadowed %d  visible_meshes %d" % [name, dc / n, ob / n, pr / n, lit, shad, meshes])
+	if _arg("perf_top", "0") == "1":
+		var tops := []
+		for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if mi.is_visible_in_tree() and mi.mesh:
+				tops.append([mi.mesh.get_surface_count(), mi.get_parent().name + "/" + mi.name, mi.mesh.get_faces().size() / 3])
+		tops.sort_custom(func(a, b): return a[0] > b[0])
+		var names := {}
+		for k in Mats._cache.keys():
+			names[Mats._cache[k]] = k
+		for i in mini(12, tops.size()):
+			print("   surfaces %3d  tris %6d  %s" % [tops[i][0], tops[i][2], tops[i][1]])
+		# materials of the biggest room meshes, with triangle counts
+		var used := {}
+		for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if not mi.is_visible_in_tree() or mi.mesh == null or not String(mi.get_parent().name).begins_with("chunk_"):
+				continue
+			for si in mi.mesh.get_surface_count():
+				var nm: String = names.get(mi.mesh.surface_get_material(si), "?")
+				used[nm] = used.get(nm, 0) + 1
+		var ul := []
+		for k in used.keys():
+			ul.append([used[k], k])
+		ul.sort_custom(func(a, b): return a[0] > b[0])
+		print("   materials (surfaces using each): ", ul)
+
+
 ## Like change_scene_to_file, but this node survives (it is not the current scene).
 func goto_scene(path: String) -> Node:
 	var old := get_tree().current_scene
@@ -290,4 +344,9 @@ func _house_tour(prefix: String) -> void:
 			pl.velocity = Vector3.ZERO
 			pl.set_look(deg_to_rad(float(a[3])), deg_to_rad(float(a[4])))
 			await wait(float(a[6]) if a.size() > 6 else 1.2)
-			await shot(prefix + a[5])
+			if _arg("noshadow", "0") == "1":
+				pl.flashlight.shadow_enabled = false
+			if _arg("perf", "0") == "1":
+				await perf_stats(a[5])
+			else:
+				await shot(prefix + a[5])

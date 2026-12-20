@@ -296,36 +296,44 @@ func build_door_frame(d: Dictionary) -> void:
 	var rid := _room_for(f, px, pz)
 	if rid == "":
 		rid = _room_for(f, d["x"] - (0.0 if axis == "x" else 0.3), d["z"] - (0.3 if axis == "x" else 0.0))
-	var k := kit(rid, f)
 	var jamb_mat := "wood_trim"
 	if kind == "arch":
 		jamb_mat = "plaster"
 	elif kind == "iron":
 		jamb_mat = "stone"
-	var depth := T * 2.0
 	var xf := wall_xf(axis, c, line, y0)
-	# reveals (in wall-local space: u along X, thickness along Z)
-	k.rect(jamb_mat, "x", -w * 0.5, 1, [-T, 0.0, T, H], xf)
-	k.rect(jamb_mat, "x", w * 0.5, -1, [-T, 0.0, T, H], xf)
-	k.rect(jamb_mat, "y", H, -1, [-w * 0.5, -T, w * 0.5, T], xf)
+	var ext: bool = d.get("ext", false)
+	# Each face of the frame, and its half of the wall thickness, belongs to
+	# the room on that side (outdoors: the facade), so a closed door keeps
+	# its frame when the room-culling hides whatever is behind it.
+	var side_kit := {}
+	for s in [-1.0, 1.0]:
+		var sp: Vector3 = xf * Vector3(0, 0.5, s * 0.4)
+		var sid := _room_for(f, sp.x, sp.z)
+		if sid != "":
+			side_kit[s] = kit(sid, f)
+		elif ext:
+			side_kit[s] = kit("exterior", "exterior")
+		else:
+			side_kit[s] = kit(rid, f)
+	for s in [-1.0, 1.0]:
+		var kh: MeshKit = side_kit[s]
+		var za: float = minf(0.0, s * T)
+		var zb: float = maxf(0.0, s * T)
+		# reveals (in wall-local space: u along X, thickness along Z)
+		kh.rect(jamb_mat, "x", -w * 0.5, 1, [za, 0.0, zb, H], xf)
+		kh.rect(jamb_mat, "x", w * 0.5, -1, [za, 0.0, zb, H], xf)
+		kh.rect(jamb_mat, "y", H, -1, [-w * 0.5, za, w * 0.5, zb], xf)
 	if kind == "iron":
 		return
-	# casing on both faces
-	var ext: bool = d.get("ext", false)
-	if ext:
-		# threshold across the wall: the floor inside stops at the wall line
-		k.color = Color(0.7, 0.64, 0.58)
-		k.box("wood_dark", Vector3(0, 0.0, 0), Vector3(w, 0.014, T * 2.0 + 0.06), xf, false, 63 & ~8)
-		k.color = Color.WHITE
 	for s in [-1.0, 1.0]:
-		var kk := k
+		var kk: MeshKit = side_kit[s]
 		if ext:
-			# the outward face belongs to the exterior chunk
-			var outward := Vector3(0, 0, s)
-			var wp := xf.basis * outward
-			var probe := Vector3(d["x"], y0 + 1.0, d["z"]) + wp * 0.5
-			if not HouseData.inside_house(probe):
-				kk = kit("exterior", "exterior")
+			# threshold across the wall: the floor inside stops at the wall line
+			kk.color = Color(0.7, 0.64, 0.58)
+			kk.box("wood_dark", Vector3(0, 0.0, s * (T + 0.03) * 0.5), Vector3(w, 0.014, T + 0.03), xf, false, 63 & ~8)
+			kk.color = Color.WHITE
+		# casing on this face
 		var zc: float = s * (T + 0.015)
 		kk.box("wood_trim", Vector3(-w * 0.5 - 0.06, (H + 0.12) * 0.5, zc), Vector3(0.12, H + 0.12, 0.03), xf)
 		kk.box("wood_trim", Vector3(w * 0.5 + 0.06, (H + 0.12) * 0.5, zc), Vector3(0.12, H + 0.12, 0.03), xf)
@@ -356,11 +364,19 @@ func build_window(wd: Dictionary) -> void:
 	var w := WIN_W
 	var y1 := SILL
 	var y2 := SILL + WIN_H
-	# reveals
-	k.rect("plaster", "x", -w * 0.5, 1, [-T, y1, T, y2], xf)
-	k.rect("plaster", "x", w * 0.5, -1, [-T, y1, T, y2], xf)
-	k.rect("plaster", "y", y2, -1, [-w * 0.5, -T, w * 0.5, T], xf)
-	k.rect("wood_trim", "y", y1, 1, [-w * 0.5, -T, w * 0.5, T], xf)
+	# Reveals, split at the glass: the inner half belongs to the room, the
+	# outer half to the facade, so each side still shows its half when the
+	# room-culling hides the other.
+	var z_in := [0.0, T] if in_sign > 0 else [-T, 0.0]
+	var z_out := [-T, 0.0] if in_sign > 0 else [0.0, T]
+	for half in [[k, "plaster", z_in], [ke, "ext_wall", z_out]]:
+		var kh: MeshKit = half[0]
+		var za: float = half[2][0]
+		var zb: float = half[2][1]
+		kh.rect(half[1], "x", -w * 0.5, 1, [za, y1, zb, y2], xf)
+		kh.rect(half[1], "x", w * 0.5, -1, [za, y1, zb, y2], xf)
+		kh.rect(half[1], "y", y2, -1, [-w * 0.5, za, w * 0.5, zb], xf)
+		kh.rect("wood_trim", "y", y1, 1, [-w * 0.5, za, w * 0.5, zb], xf)
 	# glass (UV 0..1), both faces; outside of the lit window glows
 	var gi := "glass"
 	var go := "glass_lit" if wd.get("lit", false) else "glass"
@@ -374,9 +390,13 @@ func build_window(wd: Dictionary) -> void:
 	else:
 		k.quad(gi, B, A, D, C, Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
 		ke.quad(go, A, B, C, D, Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
-	# frame + mullions (thin, sits in the middle of the wall)
-	k.box("wood_trim", Vector3(0, (y1 + y2) * 0.5, 0), Vector3(0.05, WIN_H, 0.07), xf)
-	k.box("wood_trim", Vector3(0, y1 + WIN_H * 0.62, 0), Vector3(w, 0.05, 0.07), xf)
+	# frame + mullions (thin, sits in the middle of the wall), halved the
+	# same way as the reveals
+	for half2 in [[k, in_sign], [ke, -in_sign]]:
+		var km: MeshKit = half2[0]
+		var zm: float = half2[1] * 0.0175
+		km.box("wood_trim", Vector3(0, (y1 + y2) * 0.5, zm), Vector3(0.05, WIN_H, 0.035), xf)
+		km.box("wood_trim", Vector3(0, y1 + WIN_H * 0.62, zm), Vector3(w, 0.05, 0.035), xf)
 	# inner casing + sill board
 	var zi := in_sign * (T + 0.015)
 	k.box("wood_trim", Vector3(-w * 0.5 - 0.05, (y1 + y2) * 0.5, zi), Vector3(0.1, WIN_H + 0.1, 0.03), xf)

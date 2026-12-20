@@ -96,6 +96,15 @@ func stream(sound: String) -> AudioStream:
 	return s
 
 
+## Load every sound up front (a few MB), so none is read from storage the
+## first time it plays in the middle of a scare.
+func preload_all() -> void:
+	for f in DirAccess.get_files_at("res://audio"):
+		var fn := f.trim_suffix(".import").trim_suffix(".remap")
+		if fn.ends_with(".ogg"):
+			stream(fn.get_basename())
+
+
 func play(sound: String, vol_db := 0.0, bus := "SFX", pitch := 1.0) -> AudioStreamPlayer:
 	var s := stream(sound)
 	if s == null:

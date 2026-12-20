@@ -102,7 +102,12 @@ func _ready() -> void:
 	_bake_nav()
 	await get_tree().process_frame
 	_apply_state()
+	_build_room_graph()
+	_map_room_nodes()
 	_cull(true)
+	hud.show_loading(true, 0.93)
+	Audio.preload_all()
+	await _warm_shaders()
 	built = true
 	Settings.dynamic_active = true
 	hud.show_loading(false, 1.0)
@@ -974,7 +979,7 @@ func _process(delta: float) -> void:
 		return
 	_cull_t -= delta
 	if _cull_t <= 0.0:
-		_cull_t = 0.2
+		_cull_t = 0.12
 		_cull(false)
 	var t := Time.get_ticks_msec() / 1000.0
 	for g in glints:
@@ -1013,15 +1018,25 @@ func _cull(force: bool) -> void:
 			show["L2"] = true
 		if player_floor == "L2" and p.x > -4.2 and p.x < 3.2 and p.z < 0.2:
 			show["AT"] = Game.flag("ladder_down")
+	_update_room_vis(p)
+	for id in visible_rooms.keys():
+		var vr := HouseData.room(id)
+		if not vr.is_empty():
+			show[vr["f"]] = true
 	for f in show.keys():
 		(floors[f] as Node3D).visible = show[f]
 	# In the gandhok, or by the lower hall's west door: the walkway and the
 	# yard can be seen through the doors and windows.
 	var near_west := HouseData.in_annex(p) or (player_floor == "L1" and p.distance_to(Vector3(-15.0, 0.0, 1.5)) < 7.0)
-	var near_ext := outside or near_front or near_back or near_west
-	(floors["exterior"] as Node3D).visible = near_ext
-	(floors["yard"] as Node3D).visible = near_ext
-	_update_rain(p, near_front, near_back, near_west)
+	# The windows' glass is opaque: from indoors the outside only shows
+	# through an open outer door that the room culling reached.
+	var see_out := outside or visible_rooms.has("out")
+	(floors["exterior"] as Node3D).visible = see_out
+	(floors["yard"] as Node3D).visible = see_out
+	if see_out:
+		_update_rain(p, near_front, near_back, near_west)
+	else:
+		_update_rain(p, false, false, false)
 	# lights: the nearest few on visible floors
 	var cand := []
 	for l in lights:
@@ -1029,14 +1044,19 @@ func _cull(force: bool) -> void:
 			continue
 		var lf: String = light_floor.get(l, "L1")
 		var ok: bool = show.get(lf, true)
+		# A light in a room that is not drawn would only shine through walls.
+		var lp := l.get_parent() as Node3D
+		if lp and not lp.is_visible_in_tree():
+			ok = false
 		var dist := l.global_position.distance_to(p)
 		if ok and dist < 18.0:
 			cand.append([dist, l])
 		else:
 			l.culled = true
 	cand.sort_custom(func(a, b): return a[0] < b[0])
+	var max_lights: int = Settings.tier().get("lights", 6)
 	for i in cand.size():
-		(cand[i][1] as FlickerLight).culled = i >= 6
+		(cand[i][1] as FlickerLight).culled = i >= max_lights
 	if force or was_outside != outside:
 		_apply_outdoor()
 		director.on_outside_changed(outside)
@@ -1044,6 +1064,292 @@ func _cull(force: bool) -> void:
 	if kind != _room_kind:
 		_room_kind = kind
 		Audio.set_room(kind)
+
+
+# ---------------------------------------------------------------- shader warm-up
+## The phone compiles each shader the first time it is drawn, which shows as
+## a hitch the first time a room, a light or the ghost comes into view. Draw
+## every material once behind the loading screen instead, lit each way the
+## game lights things: a lamp and the flashlight (with its shadow) together,
+## each alone, and neither.
+func _warm_shaders() -> void:
+	var mats := {}
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		if gi.material_override:
+			mats[gi.material_override] = true
+		var mesh: Mesh = null
+		if gi is MeshInstance3D:
+			var mi0 := gi as MeshInstance3D
+			mesh = mi0.mesh
+			for i in mi0.get_surface_override_material_count():
+				var om := mi0.get_surface_override_material(i)
+				if om:
+					mats[om] = true
+		elif gi is CPUParticles3D:
+			mesh = (gi as CPUParticles3D).mesh
+		if mesh:
+			for i in mesh.get_surface_count():
+				var m := mesh.surface_get_material(i)
+				if m:
+					mats[m] = true
+	if mats.is_empty():
+		return
+	var rig := Node3D.new()
+	rig.name = "ShaderWarmup"
+	player.cam.add_child(rig)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.05, 0.05)
+	var col := 0
+	var row := 0
+	for m in mats.keys():
+		var q := MeshInstance3D.new()
+		q.mesh = quad
+		q.material_override = m
+		q.position = Vector3((col - 6) * 0.06, (row - 4) * 0.06, -1.2)
+		rig.add_child(q)
+		col += 1
+		if col >= 12:
+			col = 0
+			row += 1
+	var spot := SpotLight3D.new()
+	spot.spot_range = 4.0
+	spot.spot_angle = 45.0
+	spot.shadow_enabled = Settings.shadows_for("flashlight")
+	rig.add_child(spot)
+	var omni := OmniLight3D.new()
+	omni.omni_range = 3.0
+	omni.position = Vector3(0, 0, -0.8)
+	rig.add_child(omni)
+	for cfg in [[true, true], [true, false], [false, true], [false, false]]:
+		spot.visible = cfg[0]
+		omni.visible = cfg[1]
+		await get_tree().process_frame
+		await get_tree().process_frame
+	rig.queue_free()
+
+
+# ---------------------------------------------------------------- room culling
+## Only the rooms the player could see are drawn: their own, and those one or
+## two openings away through arches, open doors, the foyer's void and the
+## attic ladder (from the yard: through open outer doors that face the
+## player). Rooms behind walls cost nothing, which is most of the house at
+## any moment.
+var _openings: Array = []
+var _door_rooms := {}
+var _room_nodes := {}  # room id -> nodes drawn only with that room
+var _multi_nodes: Array = []  # [node, [room ids]]: on a boundary, or a door between rooms
+var visible_rooms := {}
+var _room_openings := {}  # room id -> openings that touch it
+var _vis_budget := 0
+var _vis_seen := {}
+
+
+func _side_room(f: String, p: Vector3) -> String:
+	return String(HouseData.room_at(Vector3(p.x, float(HouseData.FLOOR_Y[f]) + 0.5, p.z)).get("id", "out"))
+
+
+func _build_room_graph() -> void:
+	for d in HouseData.DOORS:
+		var f: String = d["f"]
+		var c := Vector3(d["x"], HouseData.FLOOR_Y[f], d["z"])
+		var nrm := Vector3(0, 0, 1) if d["axis"] == "x" else Vector3(1, 0, 0)
+		var a := _side_room(f, c - nrm * 0.4)
+		var b := _side_room(f, c + nrm * 0.4)
+		if a == b:
+			continue
+		_door_rooms[d["id"]] = [a, b]
+		var op := {"a": a, "b": b, "kind": "arch" if d["kind"] == "arch" else "door", "door": d["id"],
+			"c": c + Vector3(0, 1.0, 0)}
+		# the doorway seen from above, widened a little: the portal that the
+		# view must pass through
+		var along := Vector2(1, 0) if d["axis"] == "x" else Vector2(0, 1)
+		var half: float = float(d["w"]) * 0.5 + 0.35
+		op["p1"] = Vector2(c.x, c.z) - along * half
+		op["p2"] = Vector2(c.x, c.z) + along * half
+		# An outer door: where it is, and which way is out (as for windows).
+		if b == "out":
+			op["pos"] = c + Vector3(0, 1.1, 0)
+			op["n"] = nrm
+		elif a == "out":
+			op["pos"] = c + Vector3(0, 1.1, 0)
+			op["n"] = -nrm
+		_openings.append(op)
+	# (No windows: their rain-streaked glass is opaque, nothing shows through.)
+	_openings.append({"a": "foyer", "b": "galeri", "kind": "hole"})
+	_openings.append({"a": "gudang", "b": "cellar", "kind": "hole"})
+	_openings.append({"a": "storage2", "b": "attic", "kind": "ladder"})
+	for i in _openings.size():
+		var o: Dictionary = _openings[i]
+		o["i"] = i
+		for side in ["a", "b"]:
+			var rid: String = o[side]
+			if not _room_openings.has(rid):
+				_room_openings[rid] = []
+			_room_openings[rid].append(o)
+
+
+## Rooms on floor f whose rectangle (grown a little) holds p.
+func _rooms_near(f: String, p: Vector3) -> Array:
+	var ids := []
+	for r in HouseData.ROOMS:
+		if r["f"] != f:
+			continue
+		var rc: Array = r["rect"]
+		if p.x >= rc[0] - 0.3 and p.x <= rc[2] + 0.3 and p.z >= rc[1] - 0.3 and p.z <= rc[3] + 0.3:
+			ids.append(r["id"])
+	return ids
+
+
+## Sorts what hangs under the floor nodes into rooms: the room's own merged
+## mesh, and everything else by where it stands. Doors between two rooms
+## show with either; outer doors, and anything outside every room, keep
+## to their floor's visibility.
+func _map_room_nodes() -> void:
+	for r in HouseData.ROOMS:
+		_room_nodes[r["id"]] = []
+	for f in ["B", "L1", "L2", "AT"]:
+		for c in (floors[f] as Node3D).get_children():
+			if not (c is Node3D) or c is CollisionObject3D:
+				continue
+			var n := c as Node3D
+			if n is MeshInstance3D and _room_nodes.has(String(n.name)):
+				_room_nodes[String(n.name)].append(n)
+				continue
+			if n is Door:
+				var dr: Array = _door_rooms.get((n as Door).id, [])
+				if dr.size() == 2 and not ("out" in dr):
+					_multi_nodes.append([n, dr])
+				continue
+			var ids := _rooms_near(f, n.global_position)
+			if ids.size() == 1:
+				_room_nodes[ids[0]].append(n)
+			elif ids.size() > 1:
+				_multi_nodes.append([n, ids])
+
+
+func _see_through(o: Dictionary, from: String, start: String, p: Vector3) -> bool:
+	match String(o["kind"]):
+		"arch", "hole":
+			return true
+		"ladder":
+			return Game.flag("ladder_down")
+		"door":
+			var d: Door = doors.get(o["door"])
+			if not (d == null or d.is_open or absf(d.angle) > 0.01):
+				return false
+			if from != "out" or not o.has("pos"):
+				return true
+			# From outdoors into a room: only through a door that faces the
+			# player and is near (outdoors is one big node, so without this
+			# every open outer door anywhere would count).
+			return _faces_player(o, p, 34.0 if start == "out" else 12.0)
+	return false
+
+
+func _faces_player(o: Dictionary, p: Vector3, reach: float) -> bool:
+	var to_p := p - (o["pos"] as Vector3)
+	return to_p.dot(o["n"]) > 0.3 and to_p.length() < reach
+
+
+## Marks room r seen, then goes on through its open doorways with the view
+## angles [lo, hi] (radians, seen from above) narrowed to each doorway.
+func _portal_walk(r: String, lo: float, hi: float, doors: int, p2: Vector2, p: Vector3,
+		start: String, came: int, depth: int) -> void:
+	_vis_seen[r] = true
+	if depth >= 8 or _vis_budget <= 0:
+		return
+	for o in _room_openings.get(r, []):
+		if int(o["i"]) == came:
+			continue
+		var other: String = o["b"] if o["a"] == r else o["a"]
+		var nd := doors + (1 if String(o["kind"]) == "door" else 0)
+		if nd > 4 or not _see_through(o, r, start, p):
+			continue
+		var nlo := lo
+		var nhi := hi
+		if o.has("p1"):
+			var iv := _portal_angles(o, p2)
+			if not iv.is_empty():
+				var cut := _clip_angles(lo, hi, iv[0], iv[1])
+				if cut.is_empty():
+					continue
+				nlo = cut[0]
+				nhi = cut[1]
+		_vis_budget -= 1
+		_portal_walk(other, nlo, nhi, nd, p2, p, start, int(o["i"]), depth + 1)
+
+
+## The angles under which the doorway is seen from p2; empty when p2 is
+## in the doorway itself (then it does not narrow anything).
+func _portal_angles(o: Dictionary, p2: Vector2) -> Array:
+	var a: Vector2 = o["p1"]
+	var b: Vector2 = o["p2"]
+	var v1 := a - p2
+	var v2 := b - p2
+	if absf((b - a).normalized().cross(v1)) < 0.45:
+		return []
+	var a1 := v1.angle()
+	var d := wrapf(v2.angle() - a1, -PI, PI)
+	return [a1, a1 + d] if d >= 0.0 else [a1 + d, a1]
+
+
+func _clip_angles(lo: float, hi: float, clo: float, chi: float) -> Array:
+	if hi - lo >= TAU - 0.001:
+		return [clo, chi]
+	var k := roundf(((lo + hi) - (clo + chi)) * 0.5 / TAU)
+	clo += k * TAU
+	chi += k * TAU
+	var x0 := maxf(lo, clo)
+	var x1 := minf(hi, chi)
+	if x1 - x0 < 0.003:
+		return []
+	return [x0, x1]
+
+
+func _update_room_vis(p: Vector3) -> void:
+	var start := "out"
+	if not outside:
+		start = String(HouseData.room_at(p).get("id", "out"))
+	# Portal culling seen from above: from the player's room, through each
+	# open doorway, keep only the angles that pass every doorway on the
+	# way. Arches and floor holes count as doorways that never close.
+	_vis_seen = {}
+	_vis_budget = 400
+	var p2 := Vector2(p.x, p.z)
+	_portal_walk(start, 0.0, TAU, 0, p2, p, start, -1, 0)
+	# Standing in a doorway: the room ahead counts as entered already, so
+	# what lies beyond it is ready before the next look.
+	for o in _room_openings.get(start, []):
+		if not o.has("c") or (o["c"] as Vector3).distance_to(p) > 1.7:
+			continue
+		var nb: String = o["b"] if o["a"] == start else o["a"]
+		if _see_through(o, start, start, p):
+			_portal_walk(nb, 0.0, TAU, 1, p2, p, start, int(o["i"]), 1)
+	var seen := _vis_seen
+	visible_rooms = seen
+	for id in _room_nodes.keys():
+		var vis := seen.has(id)
+		for n in _room_nodes[id]:
+			if is_instance_valid(n) and (n as Node3D).visible != vis:
+				(n as Node3D).visible = vis
+	for m in _multi_nodes:
+		var n2: Node3D = m[0]
+		if not is_instance_valid(n2):
+			continue
+		var vis2 := false
+		for id2 in m[1]:
+			if seen.has(id2):
+				vis2 = true
+				break
+		if n2.visible != vis2:
+			n2.visible = vis2
+
+
+## A door started to move: show what is behind it at once.
+func on_door_changed() -> void:
+	if built:
+		_cull(false)
 
 
 # ---------------------------------------------------------------- queries

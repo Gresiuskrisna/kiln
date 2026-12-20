@@ -14,6 +14,7 @@ var quality := 1  # 0 = Rendah, 1 = Sedang, 2 = Tinggi, 3 = Ultra
 var vibration := true
 var invert_y := false
 var show_fps := false
+var fps_cap := 0  # 0 = 60, 1 = 30 (steadier, cooler phone)
 var subtitles := true
 var first_run := true
 
@@ -36,6 +37,7 @@ func load_settings() -> void:
 	brightness = cfg.get_value("video", "brightness", brightness)
 	quality = cfg.get_value("video", "quality", quality)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
+	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
 	subtitles = cfg.get_value("video", "subtitles", subtitles)
 	first_run = cfg.get_value("meta", "first_run", first_run)
 
@@ -51,6 +53,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "brightness", brightness)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "show_fps", show_fps)
+	cfg.set_value("video", "fps_cap", fps_cap)
 	cfg.set_value("video", "subtitles", subtitles)
 	cfg.set_value("meta", "first_run", first_run)
 	cfg.save(PATH)
@@ -63,6 +66,7 @@ func apply() -> void:
 		_set_bus(b, sfx_volume)
 	quality = clampi(quality, 0, QUALITY_NAMES.size() - 1)
 	var t: Dictionary = TIERS[quality]
+	Engine.max_fps = fps_limit()
 	var vp := get_viewport()
 	if vp:
 		vp.msaa_3d = t["msaa"]
@@ -81,17 +85,26 @@ func apply() -> void:
 
 
 ## Per-tier rendering budget. scale/min/max: 3D resolution (dynamic between
-## min and max), msaa, sharpen (post), motes: dust in the flashlight beam,
-## soft: shadow filter quality. (The engine's glow is left off: the phone
-## renderer works in low dynamic range, so it costs time and shows little;
-## flames and bulbs carry their own glow sprites instead.)
+## min and max), msaa, sharpen (post, only while the 3D view is scaled
+## down), motes: dust in the flashlight beam, soft: shadow filter quality,
+## lights: how many lamps and candles may shine at once, ca: the film's
+## colour fringe at the screen edges (two extra full-screen samples).
+## (The engine's glow is left off: the phone renderer works in low dynamic
+## range, so it costs time and shows little; flames and bulbs carry their
+## own glow sprites instead.)
 const QUALITY_NAMES := ["Rendah", "Sedang", "Tinggi", "Ultra"]
 const TIERS := [
-	{"scale": 0.6, "min": 0.5, "max": 0.7, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.0, "motes": 0, "soft": RenderingServer.SHADOW_QUALITY_HARD},
-	{"scale": 0.8, "min": 0.65, "max": 0.95, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.22, "motes": 50, "soft": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW},
-	{"scale": 1.0, "min": 0.8, "max": 1.0, "msaa": Viewport.MSAA_2X, "sharpen": 0.3, "motes": 90, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW},
-	{"scale": 1.0, "min": 0.9, "max": 1.0, "msaa": Viewport.MSAA_4X, "sharpen": 0.35, "motes": 140, "soft": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM},
+	{"scale": 0.6, "min": 0.5, "max": 0.7, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.0, "motes": 0, "soft": RenderingServer.SHADOW_QUALITY_HARD, "lights": 3, "ca": 0.0},
+	{"scale": 0.75, "min": 0.6, "max": 0.9, "msaa": Viewport.MSAA_DISABLED, "sharpen": 0.22, "motes": 40, "soft": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, "lights": 4, "ca": 0.0},
+	{"scale": 0.9, "min": 0.7, "max": 1.0, "msaa": Viewport.MSAA_2X, "sharpen": 0.28, "motes": 70, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "lights": 5, "ca": 0.0},
+	{"scale": 1.0, "min": 0.8, "max": 1.0, "msaa": Viewport.MSAA_2X, "sharpen": 0.3, "motes": 110, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "lights": 6, "ca": 0.0012},
 ]
+
+
+## A phone that runs hot slows itself down after a while; a steady 30 keeps
+## it cool and smooth.
+func fps_limit() -> int:
+	return 30 if fps_cap == 1 else 60
 
 
 func tier() -> Dictionary:
@@ -121,7 +134,7 @@ func _process(delta: float) -> void:
 		return
 	var t: Dictionary = tier()
 	var refresh := maxf(DisplayServer.screen_get_refresh_rate(), 30.0)
-	var target := minf(refresh, 60.0)
+	var target := minf(refresh, float(fps_limit()))
 	var fps := 1.0 / maxf(_avg_dt, 0.001)
 	if fps < target * 0.78:
 		_slow_t += delta
