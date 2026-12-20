@@ -277,6 +277,9 @@ func _house_tour(prefix: String) -> void:
 	Game.new_state()
 	Game.state["flags"]["entered"] = true
 	Game.state["items"]["camera"] = 1
+	# --items=key_melati,crank: what you carry, and so how late in the night it is
+	for it in _arg("items", "").split(",", false):
+		Game.state["items"][it] = 1
 	w = await goto_scene("res://scenes/game.tscn")
 	while not (w.built and w.nav_ready):
 		await get_tree().process_frame
